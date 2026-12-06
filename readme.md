@@ -1,1 +1,0 @@
-# Đây là dự án về học phát âm tiếng anh

@@ -1,2 +1,14 @@
 # Local Netlify folder
 .netlify
+
+# macOS / OS metadata
+.DS_Store
+Thumbs.db
+
+# Environment & local secrets
+.env
+.env.*
+
+# Dependencies & logs
+node_modules/
+*.log

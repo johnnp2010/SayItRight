@@ -1,0 +1,786 @@
+@property --p {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  --studio: linear-gradient(90deg, var(--acc), var(--sun));
+  --gd-ring: rgba(14, 154, 167, 0.45);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --gd-ring: rgba(55, 195, 208, 0.5);
+  }
+}
+:root[data-theme="dark"] {
+  --gd-ring: rgba(55, 195, 208, 0.5);
+}
+
+/* ---------- 1. Khung chung: mỗi tab vào bằng một chuyển động duy nhất ---------- */
+#v1,
+#v2,
+#v3,
+#v4,
+#dlgwrap,
+#pron,
+#talk {
+  animation: viewIn 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes viewIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* thẻ không còn nhấc lên khi rê chuột (tránh hiệu ứng lặp ở mọi thẻ) */
+.card:hover {
+  transform: none;
+}
+.card {
+  position: relative;
+}
+
+/* thẻ luyện tập chính có dải "băng thu âm" ở mép trên để phân biệt với thẻ thống kê */
+#v1 > .card,
+#tbox > .card:first-of-type {
+  background-image: var(--studio);
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+  background-position: top;
+}
+
+/* ---------- 2. Tiêu đề + mascot + đường sóng ---------- */
+header {
+  position: relative;
+}
+header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 10px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='10' viewBox='0 0 120 10'%3E%3Cpath d='M0 5 Q15 -1 30 5 T60 5 T90 5 T120 5' fill='none' stroke='%230e9aa7' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+    repeat-x 0 0/120px 10px;
+  opacity: 0.28;
+  transition: opacity 0.3s ease;
+}
+/* khi đang ghi âm (bất kỳ nút mic nào có .rec) đường sóng sáng lên và chạy */
+main:has(.mic.rec) header::after {
+  opacity: 0.75;
+  animation: waveRun 1.6s linear infinite;
+}
+@keyframes waveRun {
+  to {
+    background-position-x: 120px;
+  }
+}
+
+#mas {
+  animation: masBob 5s ease-in-out infinite;
+}
+#mas circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: masBlink 6s infinite;
+}
+@keyframes masBob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes masBlink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+/* ---------- 3. Câu luyện đọc ---------- */
+.sent {
+  letter-spacing: 0.005em;
+}
+.sent span:not(.good):not(.mid):not(.bad) {
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+.sent span:not(.good):not(.mid):not(.bad):hover {
+  color: var(--acc2);
+  border-color: var(--acc);
+}
+.tip {
+  border-left: 5px solid var(--sun);
+}
+.cnt {
+  letter-spacing: 0.01em;
+}
+
+/* nhóm câu / unit: nút được chọn bật lên một nhịp */
+.levels button[aria-pressed="true"],
+.subtabs button[aria-pressed="true"],
+.pillb[aria-pressed="true"],
+.seg2 button[aria-pressed="true"] {
+  animation: chipOn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes chipOn {
+  from {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.04);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* ---------- 4. Micro: điểm nhấn duy nhất ---------- */
+button.mic {
+  position: relative;
+  isolation: isolate;
+}
+button.mic::before,
+button.mic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+  border: 2px solid var(--acc);
+  opacity: 0;
+}
+/* rảnh: một vòng thở rất chậm, chỉ để mời bấm */
+button.mic:not(.rec)::before {
+  animation: micIdle 3.6s ease-out infinite;
+}
+/* ghi âm: hai vòng sóng đỏ lan ra */
+button.mic.rec::before,
+button.mic.rec::after {
+  border-color: var(--bad);
+  animation: micRipple 1.5s ease-out infinite;
+}
+button.mic.rec::after {
+  animation-delay: 0.75s;
+}
+@keyframes micIdle {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+@keyframes micRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.mlabel {
+  transition: color 0.25s ease;
+}
+.rec ~ .mlabel {
+  color: var(--bad);
+}
+.wave i {
+  background: linear-gradient(var(--bad), #ff9aa0);
+}
+
+/* ---------- 5. Điểm số: vòng điền dần + số bật lên ---------- */
+.ring {
+  animation: ringFill 1.1s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ringFill {
+  from {
+    --p: 0;
+  }
+}
+.ring b {
+  animation: numPop 0.5s 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes numPop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.big {
+  animation: numPop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* từ được chấm: gạch chân "vẽ" ra từng từ một */
+.sent .good,
+.sent .mid,
+.sent .bad,
+.tx .good,
+.tx .mid,
+.tx .bad,
+.w.good,
+.w.mid,
+.w.bad,
+.bub.me .w.good,
+.bub.me .w.mid,
+.bub.me .w.bad {
+  animation: wordMark 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes wordMark {
+  from {
+    border-bottom-color: transparent;
+    transform: translateY(3px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.sent span:nth-child(1) {
+  animation-delay: 0s;
+}
+.sent span:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.sent span:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.sent span:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.sent span:nth-child(5) {
+  animation-delay: 0.24s;
+}
+.sent span:nth-child(6) {
+  animation-delay: 0.3s;
+}
+.sent span:nth-child(7) {
+  animation-delay: 0.36s;
+}
+.sent span:nth-child(8) {
+  animation-delay: 0.42s;
+}
+.sent span:nth-child(9) {
+  animation-delay: 0.48s;
+}
+.sent span:nth-child(10) {
+  animation-delay: 0.54s;
+}
+.sent span:nth-child(11) {
+  animation-delay: 0.6s;
+}
+.sent span:nth-child(12) {
+  animation-delay: 0.66s;
+}
+.sent span:nth-child(13) {
+  animation-delay: 0.72s;
+}
+.sent span:nth-child(14) {
+  animation-delay: 0.78s;
+}
+.sent span:nth-child(15) {
+  animation-delay: 0.84s;
+}
+.sent span:nth-child(16) {
+  animation-delay: 0.9s;
+}
+.tx span:nth-child(1) {
+  animation-delay: 0s;
+}
+.tx span:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.tx span:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.tx span:nth-child(4) {
+  animation-delay: 0.15s;
+}
+.tx span:nth-child(5) {
+  animation-delay: 0.2s;
+}
+.tx span:nth-child(6) {
+  animation-delay: 0.25s;
+}
+.tx span:nth-child(7) {
+  animation-delay: 0.3s;
+}
+.tx span:nth-child(8) {
+  animation-delay: 0.35s;
+}
+.tx span:nth-child(9) {
+  animation-delay: 0.4s;
+}
+.tx span:nth-child(10) {
+  animation-delay: 0.45s;
+}
+.tx span:nth-child(11) {
+  animation-delay: 0.5s;
+}
+.tx span:nth-child(12) {
+  animation-delay: 0.55s;
+}
+.tx span:nth-child(13) {
+  animation-delay: 0.6s;
+}
+.tx span:nth-child(14) {
+  animation-delay: 0.65s;
+}
+.tx span:nth-child(15) {
+  animation-delay: 0.7s;
+}
+.tx span:nth-child(16) {
+  animation-delay: 0.75s;
+}
+
+/* ---------- 6. Thanh mục tiêu, tab dưới, hội thoại ---------- */
+.goal i {
+  position: relative;
+  overflow: hidden;
+}
+.goal i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-100%);
+  animation: sheen 4.5s 1s ease-in-out infinite;
+}
+@keyframes sheen {
+  40%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+.tabs button:active {
+  transform: scale(0.95);
+}
+.tabs button[aria-current="page"] {
+  background: linear-gradient(180deg, var(--bg), color-mix(in srgb, var(--acc) 10%, var(--bg)));
+}
+.ln.now {
+  background: linear-gradient(90deg, rgba(255, 200, 61, 0.3), rgba(255, 200, 61, 0.1));
+}
+.ln.rec {
+  background: linear-gradient(90deg, rgba(224, 80, 90, 0.24), rgba(224, 80, 90, 0.08));
+}
+.cst {
+  transition:
+    border-color 0.25s ease,
+    color 0.25s ease;
+}
+.smsg:empty {
+  display: none;
+}
+
+/* ---------- 7. Tiến độ: ô, cột và thanh vào lần lượt khi mở tab ---------- */
+.heat span {
+  animation: cellIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes cellIn {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.heat span.today {
+  animation:
+    cellIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    todayBeat 2.4s 1s ease-in-out 3;
+}
+@keyframes todayBeat {
+  50% {
+    outline-offset: 3px;
+  }
+}
+.bars i {
+  transform-origin: bottom;
+  animation: barUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes barUp {
+  from {
+    transform: scaleY(0);
+  }
+}
+.up .goal i,
+.crit .seg i.on {
+  transform-origin: left;
+  animation: growX 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes growX {
+  from {
+    transform: scaleX(0);
+  }
+}
+.weak span {
+  animation: cellIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.kpis b {
+  animation: numPop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.heat span:nth-child(1) {
+  animation-delay: 0s;
+}
+.heat span:nth-child(2) {
+  animation-delay: 0.01s;
+}
+.heat span:nth-child(3) {
+  animation-delay: 0.03s;
+}
+.heat span:nth-child(4) {
+  animation-delay: 0.04s;
+}
+.heat span:nth-child(5) {
+  animation-delay: 0.06s;
+}
+.heat span:nth-child(6) {
+  animation-delay: 0.07s;
+}
+.heat span:nth-child(7) {
+  animation-delay: 0.09s;
+}
+.heat span:nth-child(8) {
+  animation-delay: 0.1s;
+}
+.heat span:nth-child(9) {
+  animation-delay: 0.12s;
+}
+.heat span:nth-child(10) {
+  animation-delay: 0.14s;
+}
+.heat span:nth-child(11) {
+  animation-delay: 0.15s;
+}
+.heat span:nth-child(12) {
+  animation-delay: 0.16s;
+}
+.heat span:nth-child(13) {
+  animation-delay: 0.18s;
+}
+.heat span:nth-child(14) {
+  animation-delay: 0.2s;
+}
+.heat span:nth-child(15) {
+  animation-delay: 0.21s;
+}
+.heat span:nth-child(16) {
+  animation-delay: 0.22s;
+}
+.heat span:nth-child(17) {
+  animation-delay: 0.24s;
+}
+.heat span:nth-child(18) {
+  animation-delay: 0.26s;
+}
+.heat span:nth-child(19) {
+  animation-delay: 0.27s;
+}
+.heat span:nth-child(20) {
+  animation-delay: 0.28s;
+}
+.heat span:nth-child(21) {
+  animation-delay: 0.3s;
+}
+.heat span:nth-child(22) {
+  animation-delay: 0.32s;
+}
+.heat span:nth-child(23) {
+  animation-delay: 0.33s;
+}
+.heat span:nth-child(24) {
+  animation-delay: 0.34s;
+}
+.heat span:nth-child(25) {
+  animation-delay: 0.36s;
+}
+.heat span:nth-child(26) {
+  animation-delay: 0.38s;
+}
+.heat span:nth-child(27) {
+  animation-delay: 0.39s;
+}
+.heat span:nth-child(28) {
+  animation-delay: 0.4s;
+}
+.bars div:nth-child(1) i {
+  animation-delay: 0s;
+}
+.bars div:nth-child(2) i {
+  animation-delay: 0.07s;
+}
+.bars div:nth-child(3) i {
+  animation-delay: 0.14s;
+}
+.bars div:nth-child(4) i {
+  animation-delay: 0.21s;
+}
+.bars div:nth-child(5) i {
+  animation-delay: 0.28s;
+}
+.bars div:nth-child(6) i {
+  animation-delay: 0.35s;
+}
+.bars div:nth-child(7) i {
+  animation-delay: 0.42s;
+}
+.kpis > div:nth-child(1) b {
+  animation-delay: 0s;
+}
+.kpis > div:nth-child(2) b {
+  animation-delay: 0.08s;
+}
+.kpis > div:nth-child(3) b {
+  animation-delay: 0.16s;
+}
+.kpis > div:nth-child(4) b {
+  animation-delay: 0.24s;
+}
+.kpis > div:nth-child(5) b {
+  animation-delay: 0.32s;
+}
+.crit .seg i.on:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.crit .seg i.on:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.crit .seg i.on:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.crit .seg i.on:nth-child(5) {
+  animation-delay: 0.24s;
+}
+
+/* ---------- 8. Dấu giải thích ⓘ và khung chú thích ---------- */
+.goalrow,
+.micwrap,
+.seg2,
+#dlgwrap .ctrl,
+#dlgwrap .task,
+.vbox > summary,
+#v3 > #pron,
+#v3 > #talk {
+  position: relative;
+}
+.vbox > summary {
+  padding-right: 30px;
+}
+
+.gd {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--acc);
+  background: var(--card);
+  color: var(--acc2);
+  font:
+    italic 700 13px/1 "Baloo 2",
+    "Nunito",
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(23, 50, 77, 0.12);
+  transition:
+    transform 0.18s ease,
+    background 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease;
+}
+.gd::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+} /* vùng chạm ~40px */
+.gd:hover {
+  transform: scale(1.12);
+}
+.gd:active {
+  transform: scale(0.94);
+}
+.gd[aria-expanded="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.gd.new {
+  background: var(--acc);
+  color: var(--acc-ink);
+  animation: gdPulse 1.8s ease-out 3;
+}
+@keyframes gdPulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--gd-ring);
+  }
+  80%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+.gd.out {
+  top: -9px;
+  right: -5px;
+}
+.vbox > summary > .gd {
+  top: 50%;
+  right: 0;
+  margin-top: -11px;
+}
+#dlgwrap .task > .gd {
+  top: -2px;
+  right: 0;
+}
+#v3 > #pron > .gd,
+#v3 > #talk > .gd {
+  top: -16px;
+  right: 0;
+}
+
+.gdpop {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  top: 0;
+  max-width: calc(100vw - 24px);
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--acc);
+  border-radius: 18px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 16px 40px rgba(23, 50, 77, 0.28);
+  outline: none;
+  transform-origin: var(--ox, 90%) 0;
+  animation: gdIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.gdpop[data-side="t"] {
+  transform-origin: var(--ox, 90%) 100%;
+}
+.gdpop[hidden] {
+  display: none;
+}
+@keyframes gdIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.gdpop::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--ox, 90%) - 7px);
+  width: 12px;
+  height: 12px;
+  background: var(--card);
+  border: 2px solid var(--acc);
+  border-right: 0;
+  border-bottom: 0;
+  transform: rotate(45deg);
+  top: -8px;
+}
+.gdpop[data-side="t"]::before {
+  top: auto;
+  bottom: -8px;
+  transform: rotate(225deg);
+}
+.gdpop h3 {
+  font:
+    700 17px/1.25 "Baloo 2",
+    "Nunito",
+    system-ui,
+    sans-serif;
+  margin: 0 0 4px;
+  color: var(--acc2);
+}
+.gdpop p {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.gdpop ul {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.gdpop li {
+  margin: 3px 0;
+}
+.gdpop .gdx {
+  display: block;
+  margin: 6px 0 0 auto;
+  padding: 6px 14px;
+  border-radius: 16px;
+  border: 0;
+  background: var(--acc);
+  color: var(--acc-ink);
+  font:
+    700 14px "Nunito",
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.gdpop .gdx:active {
+  transform: scale(0.96);
+}
+.gdpop .sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+.gdpop .sw.g {
+  background: var(--good);
+}
+.gdpop .sw.m {
+  background: var(--mid);
+}
+.gdpop .sw.b {
+  background: var(--bad);
+}
+
+@media (max-width: 480px) {
+  .gdpop {
+    padding: 12px 14px 10px;
+  }
+}

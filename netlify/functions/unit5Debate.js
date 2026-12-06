@@ -2,8 +2,10 @@ const crypto = require("node:crypto");
 
 const PROJECT_ID = "english-5ebf8";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
-const CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
-const MODEL_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+const CERT_URL =
+  "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+const MODEL_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 const ALLOWED_TOPICS = new Set([
   "I think human activities are destroying our planet!",
   "Climate change is not a serious problem.",
@@ -30,7 +32,8 @@ async function getFirebaseCerts() {
   const response = await fetch(CERT_URL);
   if (!response.ok) throw new Error(`Firebase certificate lookup failed: HTTP ${response.status}`);
   const certs = await response.json();
-  const maxAge = Number((response.headers.get("cache-control") || "").match(/max-age=(\d+)/i)?.[1]) || 300;
+  const maxAge =
+    Number((response.headers.get("cache-control") || "").match(/max-age=(\d+)/i)?.[1]) || 300;
   certsCache = certs;
   certsExpiresAt = Date.now() + Math.min(maxAge, 21600) * 1000;
   return certsCache;
@@ -61,13 +64,19 @@ async function verifyFirebaseToken(token) {
     Buffer.from(parts[2], "base64url"),
   );
   const now = Math.floor(Date.now() / 1000);
-  if (!validSignature ||
-      claims.aud !== PROJECT_ID ||
-      claims.iss !== ISSUER ||
-      typeof claims.sub !== "string" || !claims.sub ||
-      !Number.isFinite(claims.exp) || claims.exp <= now ||
-      !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
-      !Number.isFinite(claims.auth_time) || claims.auth_time > now + 60) {
+  if (
+    !validSignature ||
+    claims.aud !== PROJECT_ID ||
+    claims.iss !== ISSUER ||
+    typeof claims.sub !== "string" ||
+    !claims.sub ||
+    !Number.isFinite(claims.exp) ||
+    claims.exp <= now ||
+    !Number.isFinite(claims.iat) ||
+    claims.iat > now + 60 ||
+    !Number.isFinite(claims.auth_time) ||
+    claims.auth_time > now + 60
+  ) {
     return null;
   }
   const provider = claims.firebase && claims.firebase.sign_in_provider;
@@ -81,19 +90,24 @@ function validateConversation(data) {
     return "Message must be between 1 and 300 characters.";
   }
   if (!ALLOWED_TOPICS.has(data.topic)) return "The debate topic is invalid.";
-  if (!Array.isArray(data.history) || data.history.length > 10) return "Conversation history is invalid.";
+  if (!Array.isArray(data.history) || data.history.length > 10)
+    return "Conversation history is invalid.";
   for (const entry of data.history) {
-    if (!entry || !["user", "model"].includes(entry.role) ||
-        typeof entry.text !== "string" || entry.text.length > 500) {
+    if (
+      !entry ||
+      !["user", "model"].includes(entry.role) ||
+      typeof entry.text !== "string" ||
+      entry.text.length > 500
+    ) {
       return "A conversation message is invalid.";
     }
   }
   return null;
 }
 
-exports.handler = async event => {
+exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
-    return jsonResponse(405, {code: "method-not-allowed", error: "Use POST."});
+    return jsonResponse(405, { code: "method-not-allowed", error: "Use POST." });
   }
 
   try {
@@ -112,28 +126,34 @@ exports.handler = async event => {
       ? Buffer.from(event.body || "", "base64").toString("utf8")
       : event.body || "";
     if (Buffer.byteLength(rawBody, "utf8") > 12000) {
-      return jsonResponse(413, {code: "request-too-large", error: "The conversation is too large."});
+      return jsonResponse(413, {
+        code: "request-too-large",
+        error: "The conversation is too large.",
+      });
     }
 
     let data;
     try {
       data = JSON.parse(rawBody);
     } catch (error) {
-      return jsonResponse(400, {code: "invalid-json", error: "Request body must be valid JSON."});
+      return jsonResponse(400, { code: "invalid-json", error: "Request body must be valid JSON." });
     }
     const validationError = validateConversation(data);
     if (validationError) {
-      return jsonResponse(400, {code: "invalid-argument", error: validationError});
+      return jsonResponse(400, { code: "invalid-argument", error: validationError });
     }
     if (!process.env.GEMINI_API_KEY) {
-      return jsonResponse(503, {code: "api-key-missing", error: "Gemini is not configured on this site."});
+      return jsonResponse(503, {
+        code: "api-key-missing",
+        error: "Gemini is not configured on this site.",
+      });
     }
 
-    const contents = data.history.map(entry => ({
+    const contents = data.history.map((entry) => ({
       role: entry.role,
-      parts: [{text: entry.text}],
+      parts: [{ text: entry.text }],
     }));
-    contents.push({role: "user", parts: [{text: data.message.trim()}]});
+    contents.push({ role: "user", parts: [{ text: data.message.trim() }] });
 
     const geminiResponse = await fetch(MODEL_URL, {
       method: "POST",
@@ -143,32 +163,44 @@ exports.handler = async event => {
       },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{
-            text: `You are a friendly English conversation partner for a Vietnamese high-school learner in a climate-change mini-debate. The debate topic is: "${data.topic}". Reply in English using simple A2-B1 vocabulary, in 1-3 short sentences. Respond directly to the learner's latest point, keep the discussion on topic, and ask at most one natural follow-up question. Be respectful if you disagree. Do not score pronunciation; the learning app handles that separately.`,
-          }],
+          parts: [
+            {
+              text: `You are a friendly English conversation partner for a Vietnamese high-school learner in a climate-change mini-debate. The debate topic is: "${data.topic}". Reply in English using simple A2-B1 vocabulary, in 1-3 short sentences. Respond directly to the learner's latest point, keep the discussion on topic, and ask at most one natural follow-up question. Be respectful if you disagree. Do not score pronunciation; the learning app handles that separately.`,
+            },
+          ],
         },
         contents,
-        generationConfig: {temperature: 0.7, maxOutputTokens: 120},
+        generationConfig: { temperature: 0.7, maxOutputTokens: 120 },
       }),
     });
 
     const result = await geminiResponse.json();
     if (!geminiResponse.ok) {
-      console.error("Gemini API error", geminiResponse.status, JSON.stringify(result).slice(0, 1000));
-      return jsonResponse(502, {code: "gemini-api-error", error: "Gemini API rejected the request."});
+      console.error(
+        "Gemini API error",
+        geminiResponse.status,
+        JSON.stringify(result).slice(0, 1000),
+      );
+      return jsonResponse(502, {
+        code: "gemini-api-error",
+        error: "Gemini API rejected the request.",
+      });
     }
     const reply = result.candidates
-      ?.flatMap(candidate => candidate.content?.parts || [])
-      .map(part => part.text || "")
+      ?.flatMap((candidate) => candidate.content?.parts || [])
+      .map((part) => part.text || "")
       .join("")
       .trim();
     if (!reply) {
       console.error("Gemini returned no text candidate:", JSON.stringify(result).slice(0, 1000));
-      return jsonResponse(502, {code: "gemini-empty", error: "Gemini returned no text."});
+      return jsonResponse(502, { code: "gemini-empty", error: "Gemini returned no text." });
     }
-    return jsonResponse(200, {reply});
+    return jsonResponse(200, { reply });
   } catch (error) {
     console.error("unit5Debate failed:", error);
-    return jsonResponse(500, {code: "server-error", error: "The debate service failed unexpectedly."});
+    return jsonResponse(500, {
+      code: "server-error",
+      error: "The debate service failed unexpectedly.",
+    });
   }
 };
