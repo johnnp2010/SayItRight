@@ -1,0 +1,129 @@
+SAYITRIGHT – HƯỚNG DẪN ĐƯA LÊN MẠNG VÀ BẬT ĐĂNG NHẬP
+
+A. ĐƯA LÊN MẠNG (5 phút)
+1. Giữ nguyên TẤT CẢ file và thư mục con trong cùng một thư mục:
+   index.html, manifest.json, sw.js,
+   thư mục js/ (app.js, talk.js, feat.js, rec.js, test.js, pron.js, analysis.js,
+   rubric.js, voice.js, auth.js, audio.js, firebase-config.js, lessons.js),
+   thư mục images/ (icon-192.png, icon-512.png)
+   và thư mục audio/ (48 file mp3 cắt từ file âm thanh của sách, Unit 1-4).
+2. Vào https://app.netlify.com/drop rồi kéo thả CẢ THƯ MỤC vào.
+3. Nhận link dạng ten-gi-do.netlify.app. Mở bằng Chrome/Edge (Android, máy tính)
+   hoặc Safari (iPhone).
+4. Cài như app:
+   - Android: Chrome > menu ba chấm > "Cài đặt ứng dụng".
+   - iPhone: Safari > nút Chia sẻ > "Thêm vào Màn hình chính".
+5. Khi sửa file, kéo thả lại thư mục. Nếu máy người dùng chưa cập nhật, tăng số
+   phiên bản CACHE trong sw.js (ví dụ sayitright-v40 -> sayitright-v41).
+   Service worker chỉ tải trước giao diện và mã nguồn; file âm thanh được lưu vào
+   bộ nhớ đệm khi người học mở bài có sử dụng chúng, tránh tải toàn bộ audio lúc cài app.
+
+B. ĐĂNG NHẬP GOOGLE / FACEBOOK (cần làm một lần, miễn phí ở mức dùng nhỏ)
+Chưa làm mục này thì app vẫn chạy với "tài khoản trong máy" (dữ liệu chỉ lưu trên
+thiết bị đó, không đồng bộ).
+1. Vào https://console.firebase.google.com > Add project.
+2. Build > Authentication > Get started > Sign-in method:
+   - Bật Google (chọn email hỗ trợ).
+   - Bật Facebook: tạo ứng dụng tại https://developers.facebook.com, thêm sản phẩm
+     "Facebook Login", chép App ID và App Secret vào Firebase, rồi chép
+     "OAuth redirect URI" Firebase đưa ra dán vào Facebook Login > Settings >
+     Valid OAuth Redirect URIs. Chuyển ứng dụng Facebook sang chế độ Live.
+3. Authentication > Settings > Authorized domains > Add domain: dán tên miền Netlify
+   của bạn (ví dụ ten-gi-do.netlify.app).
+4. Build > Firestore Database > Create database. Vào tab Rules, dán đoạn sau rồi Publish:
+     rules_version = '2';
+     service cloud.firestore {
+       match /databases/{db}/documents {
+         match /users/{uid} {
+           allow read, write: if request.auth != null && request.auth.uid == uid;
+         }
+       }
+     }
+5. Project settings (bánh răng) > Your apps > thêm Web app (</>) > chép đối tượng
+   firebaseConfig.
+6. Mở file firebase-config.js ở thư mục gốc, thay dòng  window.FIREBASE_CONFIG = null;
+   bằng  window.FIREBASE_CONFIG = { apiKey:"...", authDomain:"...", projectId:"...", appId:"..." };
+7. Kéo thả lại thư mục lên Netlify. Từ giờ nút Google/Facebook sẽ hoạt động và
+   chuỗi ngày học, điểm, kết quả test được lưu theo tài khoản, đồng bộ giữa các thiết bị.
+
+C. GIỌNG ĐỌC TỰ NHIÊN
+- App tự chọn giọng tiếng Anh tự nhiên nhất mà thiết bị có, giọng nam và nữ khác nhau.
+- Tự nhiên nhất: Microsoft Edge (giọng "Natural", miễn phí). Chrome có giọng Google.
+  iPhone: Cài đặt > Trợ năng > Nội dung đã đọc > Giọng nói, tải giọng Premium/Enhanced.
+- Có thể đổi giọng ở mục "Giọng đọc" trong tab Lớp 11.
+
+D. LƯU Ý
+- Nhận diện giọng nói chỉ chạy trên HTTPS (Netlify tự cấp), cần cho phép micro và có
+  Internet. Không mở trực tiếp file index.html từ ổ cứng.
+- Trên điện thoại, hãy mở link trực tiếp bằng Safari mới nhất (iPhone/iPad) hoặc Chrome
+  mới nhất (Android), không mở trang bên trong Zalo/Facebook. Một số trình duyệt/PWA
+  không hỗ trợ Web Speech API; app sẽ báo rõ nếu không thể nhận diện giọng nói.
+- Nếu bấm nghe mà không có tiếng: tăng âm lượng media, tắt chế độ im lặng/Focus nếu
+  thiết bị chặn tiếng, chạm lại nút nghe và kiểm tra kết nối mạng. Trên iPhone, kiểm tra
+  công tắc im lặng và Bluetooth/tai nghe đang chọn đúng thiết bị phát.
+- Bài test nhận diện từng câu riêng để tránh một số điện thoại tự ngắt micro giữa các
+  câu. Nên dùng tai nghe và nơi yên tĩnh. Trên điện thoại, trình duyệt có thể không cho
+  vừa nhận diện lời nói vừa phân tích âm thanh; các tiêu chí ngữ điệu, trọng âm, nhịp
+  điệu có thể hiển thị "chưa đo được". Bài dạng yếu/mạnh của Unit 1 sẽ thử bật phân tích
+  âm thanh khi bấm micro; nếu trình duyệt không hỗ trợ, kết quả sẽ báo chưa đủ tín hiệu.
+  Muốn đo các tiêu chí này, ưu tiên Chrome/Edge trên máy tính.
+- Kết quả test là ước lượng tự động, không thay thế đánh giá của giáo viên.
+
+E. ÂM THANH THU SẴN VÀ NÓI TỰ DO
+- Tab Lớp 11 > Hội thoại của Unit 1-4 phát giọng thu âm của sách (đã cắt từng câu, tự động
+  căn theo khoảng lặng). Unit 5 chưa có file âm thanh nên dùng giọng máy. Có thể tắt/bật ở
+  mục "Giọng đọc". Nếu một câu phát nhầm đoạn, ghi lại unit và số câu để chỉnh lại điểm cắt.
+- Tab Lớp 11 > Nói tự do: nhắn một câu bất kỳ rồi đọc, hoặc nói tự do; phần chấm điểm
+  và nhận xét theo chủ đề chạy trên máy. Riêng Unit 5 > Mini-debate có thể đối đáp bằng
+  Gemini khi đã triển khai Netlify Function theo mục G.
+
+F. NẾU VẪN NGHE GIỌNG MÁY Ở HỘI THOẠI UNIT 1-4
+1. Mở tab Lớp 11 > Hội thoại. Dòng trạng thái dưới tiêu đề phải ghi
+   "Đang dùng giọng thu âm của sách: 12/12 câu sẵn sàng" và mỗi câu có biểu tượng 🎙️.
+2. Nếu thấy cảnh báo màu đỏ: website đang thiếu thư mục con audio/ hoặc file js/audio.js.
+   Giải nén thư mục dự án rồi kéo thả CẢ thư mục lên Netlify (không kéo từng file).
+3. Mở mục "Giọng đọc" > bấm "Kiểm tra âm thanh" để xem chẩn đoán chi tiết
+   (phiên bản app, có audio.js không, tải được file mp3 không, phát thử được không).
+4. Đóng hẳn app/tab rồi mở lại (hoặc Ctrl+F5) để tải bản mới nhất; phiên bản app hiển
+   thị khi bấm vào ảnh đại diện góc phải.
+
+G. BẬT ĐỐI ĐÁP GEMINI CHO UNIT 5 (NETLIFY, KHÔNG CẦN FIREBASE BLAZE)
+- Backend chạy bằng Netlify Functions. Firebase Authentication vẫn dùng để đăng nhập;
+  Function kiểm tra Firebase ID token trước khi gọi Gemini. Không đặt Gemini API key
+  trong mã trình duyệt.
+- Tạo Gemini API key tại https://aistudio.google.com/app/apikey. Nếu key từng bị lộ,
+  hãy xóa key đó và chỉ dùng key mới. Không gửi key qua chat hoặc commit vào mã nguồn.
+- Trong Netlify: Site configuration > Environment variables > Add variable:
+    Key: GEMINI_API_KEY
+    Value: dán Gemini API key mới
+  Lưu biến cho Functions/runtime. Nếu vừa thêm hoặc đổi biến, deploy lại site để áp dụng.
+- Cài Netlify CLI (PowerShell):
+    npm.cmd install -g netlify-cli
+  Mở PowerShell tại thư mục dự án, đăng nhập và liên kết site Netlify hiện có:
+    netlify.cmd login
+    netlify.cmd link
+  Chọn đúng site đang host SayItRight, rồi deploy:
+    netlify.cmd deploy --prod
+- Không dùng Netlify Drop để cập nhật riêng file tĩnh; phải deploy bằng Netlify CLI để
+  đóng gói cả thư mục netlify/functions. Cấu hình deploy nằm trong netlify.toml.
+- Firebase project có thể giữ gói Spark; không chạy firebase functions:secrets:set hay
+  firebase deploy cho tính năng này. Đăng nhập Google/Facebook vẫn cần bật provider và
+  thêm domain Netlify vào Firebase Authentication > Authorized domains.
+- Netlify/Gemini có giới hạn hoặc chi phí tùy gói và mức sử dụng. Âm thanh vẫn xử lý
+  trong trình duyệt; chỉ bản chép lời và lịch sử chat được gửi tới Gemini.
+
+H. NÓI CHẬM / CHẤM QUÁ SỚM
+- App chờ bạn im lặng đủ lâu (mặc định 3 giây) rồi mới chấm, và ghép các đoạn bạn ngắt
+  nghỉ giữa chừng thành một câu. Áp dụng cho Luyện nói, Shadowing, Pronunciation, Nói tự
+  do và Bài test.
+- Đổi thời gian chờ: bấm ảnh đại diện góc phải > "Chờ khi bạn ngừng nói" (2 / 3 / 4,5 / 6 giây).
+- Nói xong sớm thì bấm lại nút micro (hoặc nút "Nói xong" khi shadowing) để chấm ngay.
+
+I. TÍNH NĂNG AI TRONG PHẦN PRONUNCIATION (Lớp 11 > nút Pronunciation)
+- Unit 1: Work in pairs (đóng vai Nam/Mark, AI kiểm tra dạng yếu /həv/ -> mạnh /hæv/) + Free Talk Can/Could/Do/Does.
+- Unit 2: Work in pairs A-B, AI kiểm tra bạn nói We'll tự nhiên hay We will.
+- Unit 4: bài 1 gạch/vuốt chữ bị nuốt + nghe Careful/Fast + đếm âm tiết; bài 2 chấm nuốt âm
+  trong câu, bôi sáng từ mục tiêu; so sánh Careful vs Fast có sóng âm.
+- Unit 5: bài gạch chân trọng âm (bước 2: đọc to kiểm chứng), Sentence Stress Analyzer,
+  Rhythm & Pitch Contour Graph; Mini-debate đối đáp Gemini (cần cấu hình Netlify Function).
+- Các tính năng này cũng còn ở tab Nói tự do. Kết quả là ước lượng tự động.
