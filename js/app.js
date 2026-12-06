@@ -1,5 +1,5 @@
 // SayItRight – ứng dụng chính: luyện nói, bài học lớp 11 + shadowing, tiến độ, đăng nhập
-const APP_VERSION = "v54 · 06/12/2026";
+const APP_VERSION = "v56 · 06/12/2026";
 const $ = (id) => document.getElementById(id);
 const z2 = (n) => String(n).padStart(2, "0");
 const key = (d) => d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate());
@@ -592,6 +592,18 @@ $("useclip").onchange = () => {
   save();
   fillVoices();
 };
+const ICO_PLAY =
+  '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+const ICO_MIC =
+  '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>';
+
+function highlightRole() {
+  const chosen = $("role").value;
+  document.querySelectorAll("#lines .ln[data-speaker]").forEach((el) => {
+    el.classList.toggle("is-me", chosen !== "all" && el.dataset.speaker === chosen);
+  });
+}
+
 function loadUnit(u) {
   // Tải toàn bộ giao diện của một Unit: tên bài, ảnh, vai hội thoại,
   // danh sách câu và lịch sử shadowing đã lưu gần nhất.
@@ -610,18 +622,22 @@ function loadUnit(u) {
   $("role").innerHTML =
     '<option value="all">Đọc theo tất cả các vai</option>' +
     names.map((n) => `<option value="${esc(n)}">Tôi đóng vai ${esc(n)}</option>`).join("");
-  $("lines").innerHTML = LES.map((l, i) =>
-    l[0]
-      ? `<div class="ln" id="ln${i}"><i class="who">${esc(l[0])}:</i><span class="tx">${l[1]
-          .split(" ")
-          .map((w) => `<span>${esc(w)}</span>`)
-          .join(
-            " ",
-          )}</span> <button class="ib" data-a="play" data-i="${i}" aria-label="Nghe câu này">🔊</button><button class="ib" data-a="shadow" data-i="${i}" aria-label="Đọc theo câu này">🎤</button><span class="lsc" id="ls${i}">${lineBadge(i)}</span></div>`
-      : `<div class="ln dots" id="ln${i}">${esc(l[1])}</div>`,
-  ).join("");
+  $("lines").innerHTML = LES.map((l, i) => {
+    if (!l[0]) return `<div class="ln dots" id="ln${i}">${esc(l[1])}</div>`;
+    const roleIdx = Math.max(0, names.indexOf(l[0])) % 3;
+    const initial =
+      l[0]
+        .replace(/^(Ms|Mr)\s+/i, "")
+        .charAt(0)
+        .toUpperCase() || l[0].charAt(0);
+    return `<div class="ln ln-role-${roleIdx}" data-speaker="${esc(l[0])}" id="ln${i}"><div class="ln-head"><span class="ln-ava" aria-hidden="true">${esc(initial)}</span><span class="who">${esc(l[0])}</span><div class="ln-act"><button type="button" class="ib" data-a="play" data-i="${i}" aria-label="Nghe câu này">${ICO_PLAY}</button><button type="button" class="ib" data-a="shadow" data-i="${i}" aria-label="Đọc theo câu này">${ICO_MIC}</button><span class="lsc" id="ls${i}">${lineBadge(i)}</span></div></div><div class="tx">${l[1]
+      .split(" ")
+      .map((w) => `<span>${esc(w)}</span>`)
+      .join(" ")}</div></div>`;
+  }).join("");
+  highlightRole();
   msg(
-    "Bấm 🔊 để nghe từng câu, hoặc 🎤 để nghe rồi đọc theo. Đọc lại đến khi đạt mới sang câu tiếp.",
+    "Bấm nút loa để nghe từng câu, hoặc micro để nghe rồi đọc theo. Đọc lại đến khi đạt mới sang câu tiếp.",
   );
   clipStatus(u);
 }
@@ -984,7 +1000,7 @@ function showCtl(on) {
   $("sctl").hidden = !on;
   $("shadow").disabled = on;
   if (!on) {
-    $("spause").textContent = "⏸ Tạm dừng";
+    $("spause").textContent = "Tạm dừng";
   }
 }
 function end() {
@@ -994,7 +1010,7 @@ function end() {
   skipFlag = false;
   mark(-1);
   showCtl(false);
-  $("playall").textContent = "▶ Nghe cả bài";
+  $("playall").textContent = "Nghe cả bài";
   renderUnits();
 }
 async function runSession(idxs, role) {
@@ -1132,7 +1148,7 @@ $("playall").onclick = async () => {
   }
   busy = true;
   stopFlag = false;
-  $("playall").textContent = "⏹ Dừng";
+  $("playall").textContent = "Dừng";
   try {
     for (const i of speakers()) {
       if (stopFlag) break;
@@ -1151,22 +1167,23 @@ $("shadow").onclick = () => {
   if (busy) return;
   runSession(speakers(), $("role").value);
 };
+$("role").onchange = highlightRole;
 $("spause").onclick = () => {
   if (!paused) {
     paused = true;
     abortStep();
-    $("spause").textContent = "▶ Tiếp tục";
-    msg("⏸ Đã tạm dừng. Bấm “Tiếp tục” khi sẵn sàng.");
+    $("spause").textContent = "Tiếp tục";
+    msg("Đã tạm dừng. Bấm “Tiếp tục” khi sẵn sàng.");
   } else {
     paused = false;
-    $("spause").textContent = "⏸ Tạm dừng";
+    $("spause").textContent = "Tạm dừng";
   }
 };
 $("sskip").onclick = () => {
   if (!busy) return;
   skipFlag = true;
   paused = false;
-  $("spause").textContent = "⏸ Tạm dừng";
+  $("spause").textContent = "Tạm dừng";
   abortStep();
 };
 $("sdone").onclick = () => Listen.stop();
@@ -1471,5 +1488,34 @@ if ("serviceWorker" in navigator) {
       .catch((e) => console.error("Không đăng ký được service worker:", e));
   });
 }
+// ---------- Giao diện Sáng / Tối ----------
+function getEffectiveTheme() {
+  const saved = document.documentElement.dataset.theme;
+  if (saved === "dark" || saved === "light") return saved;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function syncThemeMeta() {
+  const dark = getEffectiveTheme() === "dark";
+  const meta = $("meta-theme-color");
+  if (meta) meta.setAttribute("content", dark ? "#0b0e14" : "#f5f6fa");
+  const btn = $("themeToggle");
+  if (btn)
+    btn.setAttribute(
+      "aria-label",
+      dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối",
+    );
+}
+if ($("themeToggle")) {
+  $("themeToggle").onclick = () => {
+    const next = getEffectiveTheme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("sayitright:theme", next);
+    } catch (e) {}
+    syncThemeMeta();
+  };
+}
+syncThemeMeta();
+
 $("appver").textContent = "Phiên bản " + APP_VERSION;
 Auth.init(onUser, (e) => showAuthError(e));

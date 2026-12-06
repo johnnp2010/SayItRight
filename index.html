@@ -3,37 +3,142 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e7c86" />
+    <meta name="theme-color" content="#f5f6fa" id="meta-theme-color" />
     <link rel="manifest" href="manifest.json" />
     <link rel="icon" href="images/icon-192.png" />
     <link rel="apple-touch-icon" href="images/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="SayItRight" />
     <title>SayItRight – Luyện phát âm tiếng Anh</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sayitright:theme");
+          if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/main.css" />
     <link rel="stylesheet" href="css/animations.css" />
   </head>
   <body>
+    <nav class="tabs" aria-label="Điều hướng chính">
+      <div class="nav-brand" aria-hidden="true">
+        <span class="brand-mark">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="22" />
+          </svg>
+        </span>
+        <div>
+          <strong>SayItRight</strong>
+          <span>English Pronunciation</span>
+        </div>
+      </div>
+      <div class="nav-links">
+        <button type="button" data-v="v1" aria-current="page">
+          <svg
+            class="ico"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="9" y="2" width="6" height="11" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+          </svg>
+          <span>Luyện nói</span>
+        </button>
+        <button type="button" data-v="v3">
+          <svg
+            class="ico"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span>Lớp 11</span>
+        </button>
+        <button type="button" data-v="v4">
+          <svg
+            class="ico"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+          <span>Test</span>
+        </button>
+        <button type="button" data-v="v2">
+          <svg
+            class="ico"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          <span>Tiến độ</span>
+        </button>
+      </div>
+    </nav>
+
     <main>
       <header>
         <div class="hello">
           <svg id="mas" viewBox="0 0 60 60" aria-hidden="true">
-            <rect x="4" y="4" width="52" height="52" rx="20" fill="var(--acc)" />
-            <rect x="14" y="2" width="32" height="10" rx="5" fill="var(--sun)" />
-            <circle cx="21" cy="26" r="6" fill="#fff" />
-            <circle cx="39" cy="26" r="6" fill="#fff" />
-            <circle cx="22" cy="27" r="2.8" fill="#17324d" />
-            <circle cx="38" cy="27" r="2.8" fill="#17324d" />
+            <defs>
+              <linearGradient id="masGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#3b82f6" />
+                <stop offset="100%" stop-color="#2563eb" />
+              </linearGradient>
+            </defs>
+            <rect x="4" y="4" width="52" height="52" rx="18" fill="url(#masGrad)" />
+            <circle cx="21" cy="25" r="5" fill="#fff" />
+            <circle cx="39" cy="25" r="5" fill="#fff" />
+            <circle cx="22" cy="26" r="2.4" fill="#0f172a" />
+            <circle cx="38" cy="26" r="2.4" fill="#0f172a" />
             <path
               id="mm"
               d="M20 38 Q30 48 40 38"
               fill="none"
               stroke="#fff"
-              stroke-width="3.5"
+              stroke-width="3.2"
               stroke-linecap="round"
             />
           </svg>
@@ -43,19 +148,64 @@
           </div>
         </div>
         <div class="hr">
-          <div class="flame" title="Chuỗi ngày học">
-            🔥
+          <button
+            type="button"
+            class="icon-btn"
+            id="themeToggle"
+            aria-label="Chuyển giao diện sáng tối"
+            title="Chuyển giao diện Sáng / Tối"
+          >
+            <svg
+              class="ico ico-sun"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="ico ico-moon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+          <div class="flame" title="Chuỗi ngày học liên tiếp">
+            <svg class="ico-flame" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12.9 2.3a.75.75 0 0 0-1.3.4c-.3 2.5-1.7 4-3.3 5.5C6.6 9.8 5 11.4 5 14.3A7 7 0 0 0 12 21a7 7 0 0 0 7-6.8c0-4.3-2.5-8.1-6.1-11.9ZM12 19a3.5 3.5 0 0 1-3.5-3.5c0-1.4.8-2.4 1.8-3.4.5-.5 1-1 1.4-1.7 1.4 1.7 3.8 3.2 3.8 5.1A3.5 3.5 0 0 1 12 19Z"
+              />
+            </svg>
             <span id="streak">0</span>
           </div>
-          <button class="avatar" id="me" aria-label="Tài khoản"></button>
+          <button type="button" class="avatar" id="me" aria-label="Tài khoản"></button>
         </div>
       </header>
+
       <div class="umenu" id="umenu" hidden>
         <b id="mname"></b>
         <p class="hint" id="mprov"></p>
         <p class="hint" id="appver"></p>
         <label class="pat">
-          ⏱ Chờ khi bạn ngừng nói
+          Chờ khi bạn ngừng nói
           <select id="patience">
             <option value="2000">2 giây</option>
             <option value="3000" selected>3 giây (mặc định)</option>
@@ -63,118 +213,202 @@
             <option value="6000">6 giây (rất chậm)</option>
           </select>
         </label>
-        <button class="sec" id="bout">Đăng xuất</button>
+        <button type="button" class="sec btn-full" id="bout">Đăng xuất</button>
       </div>
+
       <div class="warn" id="warn"></div>
 
+      <!-- TAB 1: LUYỆN NÓI -->
       <section id="v1">
         <div class="goalrow">
+          <div class="goal-head">
+            <span class="goal-title">Mục tiêu hôm nay</span>
+            <span id="gl"></span>
+          </div>
           <div class="goal"><i id="gbar"></i></div>
-          <span id="gl"></span>
         </div>
         <div class="levels" id="levels"></div>
-        <section class="card">
+        <section class="card practice-card">
           <p class="cnt" id="cnt"></p>
           <p class="sent" id="sent"></p>
           <p class="vi" id="vi"></p>
           <p class="tip" id="tip"></p>
           <div class="row">
-            <button class="sec" id="listen">🔊 Nghe mẫu</button>
-            <button class="sec" id="speed">Chậm</button>
+            <button type="button" class="sec with-ico" id="listen">
+              <svg
+                class="ico"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <span>Nghe mẫu</span>
+            </button>
+            <button type="button" class="sec" id="speed">Chậm</button>
           </div>
           <div class="micwrap">
-            <button class="mic" id="mic" aria-label="Bấm để nói">🎙️</button>
-            <div class="wave">
-              <i></i>
-              <i></i>
-              <i></i>
-              <i></i>
-            </div>
+            <button type="button" class="mic" id="mic" aria-label="Bấm để nói">
+              <svg
+                class="ico-mic"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <line x1="12" y1="17" x2="12" y2="22" />
+                <line x1="8" y1="22" x2="16" y2="22" />
+              </svg>
+            </button>
+            <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
             <span class="mlabel" id="mlabel">Bấm vào micro và đọc to câu trên</span>
           </div>
-          <div id="result" aria-live="polite"></div>
         </section>
+        <aside class="result-panel" aria-label="Kết quả phát âm">
+          <div class="result-panel-title">Kết quả &amp; phản hồi</div>
+          <div id="result" aria-live="polite"></div>
+        </aside>
         <div class="nav">
-          <button class="sec" id="prev">← Câu trước</button>
-          <button class="sec" id="next">Câu tiếp →</button>
+          <button type="button" class="sec with-ico" id="prev">
+            <svg
+              class="ico"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            <span>Câu trước</span>
+          </button>
+          <button type="button" class="sec with-ico" id="next">
+            <span>Câu tiếp</span>
+            <svg
+              class="ico"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
         </div>
       </section>
 
+      <!-- TAB 2: LỚP 11 -->
       <section id="v3" hidden>
         <div class="levels" id="units"></div>
         <div class="seg2">
-          <button id="mdD" aria-pressed="true">💬 Hội thoại</button>
-          <button id="mdP" aria-pressed="false">🔤 Pronunciation</button>
-          <button id="mdT" aria-pressed="false">🗣️ Nói tự do</button>
+          <button type="button" id="mdD" aria-pressed="true">Hội thoại</button>
+          <button type="button" id="mdP" aria-pressed="false">Pronunciation</button>
+          <button type="button" id="mdT" aria-pressed="false">Nói tự do</button>
         </div>
         <details class="vbox">
-          <summary>
-            🎧 Giọng đọc:
-            <b id="vcur">…</b>
-          </summary>
-          <label class="chk">
-            <input type="checkbox" id="useclip" checked />
-            Dùng giọng thu âm của sách (Unit 1–4)
-          </label>
-          <label>
-            Giọng nữ (Ms Hoa, Mai, Ms Smith, Ms Pang)
-            <select id="vf"></select>
-          </label>
-          <label>
-            Giọng nam (Mark, Nam, Mr Quang)
-            <select id="vm"></select>
-          </label>
-          <button class="sec" id="vtest">🔊 Nghe thử hội thoại</button>
-          <button class="sec" id="adiag">🔧 Kiểm tra âm thanh</button>
-          <pre class="diag" id="adiagout" hidden></pre>
-          <p class="hint" id="vhint"></p>
+          <summary>Giọng đọc: <b id="vcur">…</b></summary>
+          <div class="vbox-body">
+            <label class="chk">
+              <input type="checkbox" id="useclip" checked />
+              Dùng giọng thu âm của sách (Unit 1–4)
+            </label>
+            <label>
+              Giọng nữ (Ms Hoa, Mai, Ms Smith, Ms Pang)
+              <select id="vf"></select>
+            </label>
+            <label>
+              Giọng nam (Mark, Nam, Mr Quang)
+              <select id="vm"></select>
+            </label>
+            <div class="row row-start">
+              <button type="button" class="sec" id="vtest">Nghe thử hội thoại</button>
+              <button type="button" class="sec" id="adiag">Kiểm tra âm thanh</button>
+            </div>
+            <pre class="diag" id="adiagout" hidden></pre>
+            <p class="hint" id="vhint"></p>
+          </div>
         </details>
         <div id="dlgwrap">
-          <p class="unit" id="uname"></p>
-          <h2 class="ltitle" id="ltitle"></h2>
-          <p class="task">
-            <b>1</b>
-            Listen and read. 🎧
-          </p>
-          <p class="cst" id="clipst"></p>
-          <div class="ctrl">
-            <button class="sec" id="playall">▶ Nghe cả bài</button>
-            <button class="go" id="shadow">🎤 Shadowing cả bài</button>
-            <select id="role" aria-label="Chọn vai"></select>
-            <select id="lspeed" aria-label="Tốc độ nghe">
-              <option value="0.75">Nghe chậm</option>
-              <option value="0.9" selected>Nghe vừa</option>
-              <option value="1">Nghe thường</option>
-            </select>
-            <select id="pass" aria-label="Điểm cần đạt">
-              <option value="70">Đạt từ 70</option>
-              <option value="80">Đạt từ 80</option>
-              <option value="85" selected>Đạt từ 85</option>
-              <option value="90">Đạt từ 90</option>
-            </select>
-          </div>
-          <div class="sbar">
-            <div class="smsg" id="smsg"></div>
-            <div class="sctl" id="sctl" hidden>
-              <span id="satt"></span>
-              <button class="sec" id="spause">⏸ Tạm dừng</button>
-              <button class="sec" id="sdone">✅ Nói xong</button>
-              <button class="sec" id="sskip">⏭ Bỏ qua câu</button>
-              <button class="sec" id="sstop">⏹ Kết thúc</button>
+          <aside class="dlg-rail">
+            <section class="card unit-hero">
+              <img class="pic" id="pic" alt="" />
+              <div class="unit-meta">
+                <p class="unit" id="uname"></p>
+                <h2 class="ltitle" id="ltitle"></h2>
+                <p class="task"><b>1</b>Listen and read.</p>
+                <p class="cst" id="clipst"></p>
+              </div>
+            </section>
+
+            <section class="card ctrl-card">
+              <div class="ctrl">
+                <div class="ctrl-title">Điều khiển luyện tập</div>
+                <div class="ctrl-actions">
+                  <button type="button" class="go" id="shadow">Shadowing cả bài</button>
+                  <button type="button" class="sec" id="playall">Nghe cả bài</button>
+                </div>
+                <div class="ctrl-filters">
+                  <select id="role" aria-label="Chọn vai"></select>
+                  <select id="lspeed" aria-label="Tốc độ nghe">
+                    <option value="0.75">Nghe chậm</option>
+                    <option value="0.9" selected>Nghe vừa</option>
+                    <option value="1">Nghe thường</option>
+                  </select>
+                  <select id="pass" aria-label="Điểm cần đạt">
+                    <option value="70">Đạt từ 70</option>
+                    <option value="80">Đạt từ 80</option>
+                    <option value="85" selected>Đạt từ 85</option>
+                    <option value="90">Đạt từ 90</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+          </aside>
+
+          <div class="dlg-stage">
+            <div class="sbar">
+              <div class="smsg" id="smsg"></div>
+              <div class="sctl" id="sctl" hidden>
+                <span id="satt"></span>
+                <button type="button" class="sec" id="spause">Tạm dừng</button>
+                <button type="button" class="sec" id="sdone">Nói xong</button>
+                <button type="button" class="sec" id="sskip">Bỏ qua</button>
+                <button type="button" class="sec" id="sstop">Kết thúc</button>
+              </div>
             </div>
+
+            <div class="dlg">
+              <div id="lines"></div>
+            </div>
+            <div id="sumry"></div>
           </div>
-          <div class="dlg">
-            <img class="pic" id="pic" alt="" />
-            <div id="lines"></div>
-          </div>
-          <div id="sumry"></div>
         </div>
         <div id="pron" hidden></div>
         <div id="talk" hidden></div>
       </section>
 
-      <section id="v4" hidden><div id="tbox"></div></section>
+      <!-- TAB 3: TEST -->
+      <section id="v4" hidden>
+        <div id="tbox"></div>
+      </section>
 
+      <!-- TAB 4: TIẾN ĐỘ -->
       <section id="v2" hidden>
         <div id="ptest"></div>
         <section class="card">
@@ -202,88 +436,108 @@
             </div>
           </div>
         </section>
-        <section class="card">
-          <h2>28 ngày gần đây</h2>
-          <div class="heat" id="heat"></div>
-          <p class="hint" id="heatnote"></p>
-        </section>
-        <section class="card">
-          <h2>Điểm trung bình 7 ngày</h2>
-          <div class="bars" id="bars"></div>
-        </section>
-        <section class="card">
-          <h2>Tiến độ bài học lớp 11</h2>
-          <div id="uprog"></div>
-        </section>
-        <section class="card">
-          <h2>Từ bạn hay đọc sai</h2>
-          <div class="weak" id="weak"></div>
-          <p class="hint">Chọn nhóm “Từ yếu” ở tab Luyện nói để luyện riêng các từ này.</p>
-        </section>
+        <div class="bento-grid">
+          <section class="card">
+            <h2>28 ngày gần đây</h2>
+            <div class="heat" id="heat"></div>
+            <p class="hint" id="heatnote"></p>
+          </section>
+          <section class="card">
+            <h2>Điểm trung bình 7 ngày</h2>
+            <div class="bars" id="bars"></div>
+          </section>
+          <section class="card">
+            <h2>Tiến độ bài học lớp 11</h2>
+            <div id="uprog"></div>
+          </section>
+          <section class="card">
+            <h2>Từ bạn hay đọc sai</h2>
+            <div class="weak" id="weak"></div>
+            <p class="hint">Chọn nhóm “Từ yếu” ở tab Luyện nói để luyện riêng các từ này.</p>
+          </section>
+        </div>
         <section class="card">
           <h2>Nhật ký hoạt động</h2>
           <div id="actlog"></div>
         </section>
       </section>
     </main>
-    <nav class="tabs">
-      <button data-v="v1" aria-current="page">🎙️ Luyện nói</button>
-      <button data-v="v3">📖 Lớp 11</button>
-      <button data-v="v4">🧪 Test</button>
-      <button data-v="v2">📊 Tiến độ</button>
-    </nav>
+
     <div class="toast" id="toast" hidden></div>
+
     <div class="overlay mo" id="modal" hidden>
-      <div class="card" style="max-width: 380px; margin: 0">
-        <h2>Làm bài test phát âm nhé? 🎯</h2>
-        <p>
+      <div class="card modal-card">
+        <h2>Làm bài test phát âm nhé?</h2>
+        <p class="modal-copy">
           Bài test khoảng 6 phút đo 6 tiêu chí (nguyên âm, phụ âm, ngữ điệu, trọng âm từ, nhịp điệu,
           trọng âm câu) để biết bạn đang ở mức nào.
         </p>
-        <div class="row" style="justify-content: flex-start">
-          <button class="go" id="mgo">Làm ngay</button>
-          <button class="sec" id="mlater">Để sau</button>
+        <div class="row row-start">
+          <button type="button" class="go" id="mgo">Làm ngay</button>
+          <button type="button" class="sec" id="mlater">Để sau</button>
         </div>
       </div>
     </div>
+
     <div class="overlay" id="login">
-      <div class="lcard">
-        <svg viewBox="0 0 60 60" aria-hidden="true">
-          <rect x="4" y="4" width="52" height="52" rx="20" fill="var(--acc)" />
-          <rect x="14" y="2" width="32" height="10" rx="5" fill="var(--sun)" />
-          <circle cx="21" cy="26" r="6" fill="#fff" />
-          <circle cx="39" cy="26" r="6" fill="#fff" />
-          <circle cx="22" cy="27" r="2.8" fill="#17324d" />
-          <circle cx="38" cy="27" r="2.8" fill="#17324d" />
-          <path
-            d="M20 38 Q30 48 40 38"
+      <div class="lcard card">
+        <div class="login-emblem" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
             fill="none"
-            stroke="#fff"
-            stroke-width="3.5"
+            stroke="currentColor"
+            stroke-width="2.1"
             stroke-linecap="round"
-          />
-        </svg>
+            stroke-linejoin="round"
+          >
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="22" />
+            <line x1="8" y1="22" x2="16" y2="22" />
+          </svg>
+        </div>
         <h1>SayItRight</h1>
-        <p class="sub" style="margin-bottom: 18px">
-          Đăng nhập để lưu chuỗi ngày học, điểm số và kết quả test.
-        </p>
+        <p class="sub login-sub">Đăng nhập để lưu chuỗi ngày học, điểm số và kết quả test.</p>
         <p id="lload" class="hint">Đang kiểm tra đăng nhập…</p>
         <div id="lbtns" hidden>
-          <button class="oauth g" id="bg">
-            <b>G</b>
-            Tiếp tục với Google
+          <button type="button" class="oauth g" id="bg">
+            <svg class="oauth-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3.02c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.12A12 12 0 0 0 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.12Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.12C6.23 6.88 8.88 4.77 12 4.77Z"
+              />
+            </svg>
+            <span>Tiếp tục với Google</span>
           </button>
-          <button class="oauth f" id="bf">
-            <b>f</b>
-            Tiếp tục với Facebook
+          <button type="button" class="oauth f" id="bf">
+            <svg class="oauth-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#1877F2"
+                d="M24 12.07C24 5.41 18.63 0 12 0S0 5.41 0 12.07c0 6.02 4.39 11.01 10.13 11.93v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.69.24 2.69.24v2.96h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.08 24 18.09 24 12.07Z"
+              />
+            </svg>
+            <span>Tiếp tục với Facebook</span>
           </button>
-          <div class="or">hoặc dùng tài khoản trong máy này</div>
+          <div class="or"><span>hoặc dùng tài khoản trong máy này</span></div>
           <input id="lname" placeholder="Tên của bạn" maxlength="30" autocomplete="nickname" />
-          <button class="go" id="blocal" style="width: 100%">Vào học</button>
+          <button type="button" class="go btn-full" id="blocal">Vào học</button>
           <p class="hint" id="lnote"></p>
         </div>
       </div>
     </div>
+
     <script src="js/config/firebase-config.js"></script>
     <script src="js/data/lessons.js"></script>
     <script src="js/data/audio-clips.js"></script>
