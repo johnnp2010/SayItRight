@@ -94,11 +94,18 @@ const Auth = (() => {
         code: "auth-required",
       });
     const token = await fbAuth.currentUser.getIdToken();
-    const response = await fetch("/.netlify/functions/unit5Debate", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer " + token },
-      body: JSON.stringify(payload),
-    });
+    let response;
+    try {
+      response = await fetch("/.netlify/functions/unit5Debate", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + token },
+        body: JSON.stringify(payload),
+      });
+    } catch (e) {
+      throw Object.assign(new Error("Không kết nối được máy chủ. Hãy kiểm tra mạng Internet."), {
+        code: "network",
+      });
+    }
     let result;
     try {
       result = await response.json();

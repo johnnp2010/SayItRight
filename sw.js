@@ -1,4 +1,4 @@
-const CACHE = "sayitright-v56";
+const CACHE = "sayitright-v60";
 
 const SCRIPTS = [
   "config/firebase-config.js",
@@ -43,17 +43,25 @@ const FILES = [
   ...LESSON_IMAGES,
 ];
 
+const isAppCode = (url) =>
+  url.pathname === "/" ||
+  url.pathname.endsWith("/") ||
+  /\.(html|js|css|json)$/i.test(url.pathname);
+
 async function precache() {
   const cache = await caches.open(CACHE);
   await Promise.all(
     FILES.map(async (file) => {
-      const url = new URL(file, self.location.href);
-      url.searchParams.set("__update", CACHE);
-      const response = await fetch(url.href);
-      if (!response.ok) {
-        throw new Error(`Failed to cache ${file}: HTTP ${response.status}`);
+      try {
+        const url = new URL(file, self.location.href);
+        url.searchParams.set("__update", CACHE);
+        const response = await fetch(url.href, { cache: "no-cache" });
+        if (response.ok && response.status === 200) {
+          await cache.put(cacheUrl(file), response);
+        }
+      } catch (e) {
+        console.warn("Bỏ qua file lỗi khi precache:", file, e);
       }
-      await cache.put(cacheUrl(file), response);
     }),
   );
 }
@@ -74,8 +82,44 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
-  if (new URL(e.request.url).origin !== self.location.origin) return; // không đụng tới Firebase/Google
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return; // không đụng tới Firebase/Google
+  if (url.pathname.startsWith("/.netlify/")) return; // không cache Netlify Functions
+  if (e.request.headers.has("range")) return; // để Netlify CDN trả 206 Partial Content chuẩn cho audio iOS Safari
 
+  // Network-First cho HTML/JS/CSS/JSON để bản deploy mới trên Netlify cập nhật ngay trên điện thoại
+  if (e.request.mode === "navigate" || isAppCode(url)) {
+    e.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        const key = cacheUrl(e.request.url);
+        try {
+          const response = await fetch(e.request);
+          if (response.ok && response.status === 200) {
+            try {
+              await cache.put(key, response.clone());
+            } catch (err) {}
+          }
+          return response;
+        } catch (error) {
+          const cached = await cache.match(key);
+          if (cached) return cached;
+          if (e.request.mode === "navigate") {
+            const fallback = await cache.match(cacheUrl("./index.html"));
+            if (fallback) return fallback;
+          }
+          return new Response("Offline and this resource is not cached.", {
+            status: 503,
+            statusText: "Service Unavailable",
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          });
+        }
+      })(),
+    );
+    return;
+  }
+
+  // Cache-First cho ảnh và tài nguyên tĩnh (không cache partial 206)
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
@@ -87,10 +131,6 @@ self.addEventListener("fetch", (e) => {
       try {
         response = await fetch(e.request);
       } catch (error) {
-        if (e.request.mode === "navigate") {
-          const fallback = await cache.match(cacheUrl("./index.html"));
-          if (fallback) return fallback;
-        }
         return new Response("Offline and this resource is not cached.", {
           status: 503,
           statusText: "Service Unavailable",
@@ -98,7 +138,7 @@ self.addEventListener("fetch", (e) => {
         });
       }
 
-      if (response.status === 200) {
+      if (response.status === 200 && !/\.mp3$/i.test(url.pathname)) {
         try {
           await cache.put(key, response.clone());
         } catch (error) {

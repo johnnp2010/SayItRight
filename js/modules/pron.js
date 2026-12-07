@@ -299,6 +299,7 @@ PRON[4].note =
 const PronUI = (() => {
   let ui = 0,
     pbusy = false,
+    activeEx = 0,
     S = {};
   const tok = (t) =>
     t.split(" ").map((w) => ({ w: w.replace(/[{}]/g, ""), hi: w.indexOf("{") >= 0 }));
@@ -312,7 +313,7 @@ const PronUI = (() => {
   const rate = () => +$("lspeed").value || 0.9;
   const say = (text, g) => Voice.speak(tts(text), { gender: g || "f", rate: rate() });
   const btn = (a, ic, x = "") =>
-    `<button class="ib" data-a="${a}" ${x} aria-label="${a === "say" ? "Nghe" : "Đọc theo"}">${ic}</button>`;
+    `<button type="button" class="ib" data-a="${a}" ${x} aria-label="${a === "say" || a === "hear" ? "Nghe" : "Đọc theo"}">${ic}</button>`;
   const item = (id, text, o = {}) =>
     `<div class="${o.cls || "pit"}" data-id="${id}" data-text="${esc(plain(text))}" data-g="${o.g || "f"}"${o.form ? ` data-form="${o.form}"` : ""}${o.say ? ` data-say="${esc(o.say)}"` : ""}>${o.num ? `<b class="nm">${o.num}.</b>` : ""}${btn("say", "🔊")}<div class="ct">${o.prefix || ""}<span class="txt">${words(text, o.hi)}</span>${o.ipa ? `<span class="ipa ${o.hi || ""}">${esc(o.ipa)}</span>` : ""}${o.extra || ""}${o.analysis ? '<div class="sres wsres" aria-live="polite"></div>' : ""}</div>${btn("mic", "🎤")}<span class="psc"></span></div>`;
 
@@ -460,7 +461,7 @@ const PronUI = (() => {
   <p class="hint ptask"></p>
   <div class="tkrow"><button class="go" data-a="pread">🎤 Đọc theo gợi ý</button><button class="sec" data-a="preset">↻ Làm lại cặp này</button></div>
   <div class="chat out"></div>
-  <div class="composer2"><input class="pin" maxlength="200" placeholder="Hoặc nhắn câu trả lời của riêng bạn…"><div class="tkrow"><button class="sec" data-a="ptyped">🎤 Đọc câu vừa nhắn</button></div></div></div>`;
+  <div class="composer2"><input class="pin" name="pair-input" maxlength="200" placeholder="Hoặc nhắn câu trả lời của riêng bạn…"><div class="tkrow"><button type="button" class="sec" data-a="ptyped">🎤 Đọc câu vừa nhắn</button></div></div></div>`;
   }
   function pairStart(box, speak) {
     const e = +box.dataset.e,
@@ -500,7 +501,7 @@ const PronUI = (() => {
     S[e].sit = 0;
     return `<div class="tkcard xbox" data-e="${e}" data-x="free"><b>Tình huống</b><p class="sit">${esc(C().SIT1[0])}</p><div class="tkrow"><button class="sec" data-a="psit">↻ Tình huống khác</button></div>
   <div class="chat out"></div>
-  <div class="composer2"><input class="pin" maxlength="200" placeholder="Nhắn câu hỏi của bạn (Can…? Could…? Do…? Does…?)"><div class="tkrow"><button class="go" data-a="ptyped">🎤 Đọc câu vừa nhắn</button><button class="sec" data-a="pfree">🎤 Nói tự do</button></div></div></div>`;
+  <div class="composer2"><input class="pin" name="free-input" maxlength="200" placeholder="Nhắn câu hỏi của bạn (Can…? Could…? Do…? Does…?)"><div class="tkrow"><button type="button" class="go" data-a="ptyped">🎤 Đọc câu vừa nhắn</button><button type="button" class="sec" data-a="pfree">🎤 Nói tự do</button></div></div></div>`;
   }
   async function freeAfter(text, out, result) {
     const r = C().auxReply(text);
@@ -579,7 +580,7 @@ const PronUI = (() => {
   async function skMic(row, b) {
     const w = row.dataset.w,
       i = Feat.ELI[w],
-      cap = await C().doCapture(b, { maxMs: 9000 });
+      cap = await C().doCapture(b, { maxMs: 9000, measureAudio: true });
     if (!cap) return;
     const B = C().baseScores(w, cap, true),
       an = B.an,
@@ -620,7 +621,7 @@ const PronUI = (() => {
   }
   // ----- Unit 4 bài 2: chấm nuốt âm trong câu -----
   async function elisionRead(el, b) {
-    const cap = await C().doCapture(b);
+    const cap = await C().doCapture(b, { measureAudio: true });
     if (!cap) return;
     const text = el.dataset.text,
       B = C().baseScores(text, cap, true),
@@ -676,7 +677,7 @@ const PronUI = (() => {
       e = +bx.dataset.e,
       ex = PRON[ui].ex[e],
       st = S[e];
-    const cap = await C().doCapture(b, { maxMs: 9000 });
+    const cap = await C().doCapture(b, { maxMs: 7000, measureAudio: true, audioOnly: Rec.state.noMeter });
     if (!cap) return;
     const an = cap.frames ? Ana.analyze(cap.frames) : null;
     if (!an) {
@@ -702,7 +703,7 @@ const PronUI = (() => {
   function anHTML(ex, e) {
     return `<div class="tkcard xbox" data-e="${e}" data-x="${ex.type}"><p class="hint">${ex.type === "an" ? "Chọn hoặc gõ một câu, nghe mẫu rồi đọc. AI phân loại từ nào được nhấn (to, cao độ lớn hơn) và từ nào đọc lướt; nếu bạn đọc đều giọng AI sẽ báo lỗi." : `Đọc câu; app vẽ đồ thị nhịp điệu và cao độ rồi chấm xem các đỉnh nhịp có rơi đúng vào từ khóa (${esc(ex.keys || "")}) hay không.`}</p>
   <div class="tkrow wrap">${ex.sents.map((t) => `<button class="fillb" data-a="pfill" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-  <input class="pin" value="${esc(ex.sents[0])}" maxlength="140">
+  <input class="pin" name="stress-input" value="${esc(ex.sents[0])}" maxlength="140">
   <div class="tkrow"><button class="sec" data-a="panlisten">🔊 Nghe mẫu</button><button class="go" data-a="panread">🎤 Đọc &amp; ${ex.type === "an" ? "phân tích" : "vẽ đồ thị"}</button></div><div class="chat out"></div></div>`;
   }
   async function anRead(box, b) {
@@ -714,7 +715,7 @@ const PronUI = (() => {
       toast("Hãy nhập một câu tiếng Anh.");
       return;
     }
-    const cap = await C().doCapture(b);
+    const cap = await C().doCapture(b, { measureAudio: true });
     if (!cap) return;
     if (ex.type === "an") {
       await C().handleMessage(text, cap, true, out, 4, "Sentence Stress Analyzer");
@@ -783,22 +784,43 @@ const PronUI = (() => {
       if (t && t.classList && t.classList.contains("sk")) t.classList.add("struck");
     }
   }
-  function render(u) {
+  function exTabLabel(ex) {
+    if (ex.type === "ws") return "Bài 1 · Dạng yếu/mạnh";
+    if (ex.type === "rep") return ex.elision ? "Bài 2 · Nuốt âm câu" : "Bài 1 · Nghe & Lặp lại";
+    if (ex.type === "choose") return "Bài 2 · Nghe & Chọn";
+    if (ex.type === "link") return "Bài 2 · Nối âm";
+    if (ex.type === "stress") return "Bài 2 · Trọng âm câu";
+    if (ex.type === "strike") return "Bài 1 · Gạch âm nuốt";
+    if (ex.type === "pair") return "★ Đóng vai cặp";
+    if (ex.type === "free") return "★ Free Talk";
+    if (ex.type === "cmp") return "★ Chậm vs Nhanh";
+    if (ex.type === "an") return "★ Phân tích trọng âm";
+    if (ex.type === "graph") return "★ Đồ thị nhịp điệu";
+    return `Bài ${ex.n}`;
+  }
+  function render(u, keepEx) {
+    Rec.abort();
+    Listen.abort();
     ui = u;
     S = {};
     const P = PRON[u];
-    let h = `<div class="phead"><span class="pill">Pronunciation</span><span class="ptitle">${esc(P.title)}</span></div>`;
-    if (P.remember) {
-      const R = P.remember;
-      h += `<div class="rem"><h4>💡 Remember!</h4>${R.ul ? `<ul>${R.ul.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : R.p.map((x) => `<p>${esc(x)}</p>`).join("")}</div>`;
-    }
-    P.ex.forEach((ex, e) => {
-      h +=
-        `<h3 class="ex"><b>${ex.n}</b> ${esc(ex.title)}${ex.fullAll ? ` <button class="ib" data-a="fullall" title="Xem tất cả dạng đầy đủ">↔</button>` : ""}</h3>` +
-        exHTML(ex, e);
-    });
-    if (P.note) h += `<p class="hint">${esc(P.note)}</p>`;
-    root().innerHTML = h;
+    activeEx = typeof keepEx === "number" && keepEx >= 0 && keepEx < P.ex.length ? keepEx : 0;
+    const tabsHTML =
+      P.ex.length > 1
+        ? `<div class="subtabs pron-tabs">${P.ex.map((ex, e) => `<button type="button" data-a="pex" data-pe="${e}" aria-pressed="${e === activeEx}">${esc(exTabLabel(ex))}</button>`).join("")}</div>`
+        : "";
+    const remHTML = P.remember
+      ? `<div class="rem"><h4>💡 Remember!</h4>${P.remember.ul ? `<ul>${P.remember.ul.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : P.remember.p.map((x) => `<p>${esc(x)}</p>`).join("")}</div>`
+      : "";
+    const noteHTML = P.note ? `<p class="hint pron-note">${esc(P.note)}</p>` : "";
+    const hasAside = !!(remHTML || noteHTML);
+    const panesHTML = P.ex
+      .map(
+        (ex, e) =>
+          `<section class="pron-pane" data-pe="${e}"${e === activeEx ? "" : " hidden"}><h3 class="ex"><b>${ex.n}</b> ${esc(ex.title)}${ex.fullAll ? ` <button type="button" class="ib" data-a="fullall" title="Xem tất cả dạng đầy đủ">↔</button>` : ""}</h3>${exHTML(ex, e)}</section>`,
+      )
+      .join("");
+    root().innerHTML = `<div class="pron-head"><div class="phead"><span class="pill">Pronunciation</span><span class="ptitle">${esc(P.title)}</span></div>${tabsHTML}</div><div class="pron-layout${hasAside ? " has-aside" : ""}">${hasAside ? `<aside class="pron-aside">${remHTML}${noteHTML}</aside>` : ""}<div class="pron-main">${panesHTML}</div></div>`;
     root()
       .querySelectorAll('.xbox[data-x="pair"]')
       .forEach((b) => pairStart(b, false));
@@ -831,6 +853,7 @@ const PronUI = (() => {
     if (ui === 0 && el.dataset.form) {
       const out = el.querySelector(".wsres");
       if (pbusy) {
+        Rec.stop();
         Listen.stop();
         return;
       }
@@ -847,7 +870,8 @@ const PronUI = (() => {
       );
       return;
     }
-    if (pbusy) {
+    if (pbusy || Rec.active() || Listen.active()) {
+      Rec.stop();
       Listen.stop();
       return;
     }
@@ -863,6 +887,7 @@ const PronUI = (() => {
     el.classList.remove("recing");
     b.classList.remove("on");
     pbusy = false;
+    if (a && a.err === "aborted") return;
     if (a && a.err) {
       toast(Listen.message(a.err));
       return;
@@ -1041,8 +1066,27 @@ const PronUI = (() => {
       await say(chooseText(e, i, 1), "m");
       return;
     }
+    if (a === "pex") {
+      const pe = +b.dataset.pe;
+      if (!Number.isInteger(pe) || pe === activeEx) return;
+      Rec.abort();
+      Listen.abort();
+      Voice.cancel();
+      activeEx = pe;
+      root()
+        .querySelectorAll('.pron-tabs button[data-a="pex"]')
+        .forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.pe === pe)));
+      root()
+        .querySelectorAll(".pron-pane[data-pe]")
+        .forEach((p) => {
+          p.hidden = +p.dataset.pe !== pe;
+        });
+      const pm = root().querySelector(".pron-main");
+      if (pm) pm.scrollTop = 0;
+      return;
+    }
     if (a === "again") {
-      render(ui);
+      render(ui, activeEx);
       return;
     }
     if (a === "chk") {

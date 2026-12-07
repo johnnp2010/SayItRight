@@ -134,19 +134,27 @@ const Test = (() => {
     },
   ];
   const ACOUSTIC = { into: 1, wstress: 1, rhythm: 1, sstress: 1 };
+  const ICO_SPEAKER =
+    '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+  const ICO_MIC_LG =
+    '<svg class="ico-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
   let S = null;
   const box = () => $("tbox");
 
   // ---- ghi âm để phân tích ----
-  const capture = async () => {
+  const capture = async (t, cb = {}) => {
+    const needAcoustic = !!ACOUSTIC[t.type];
     const cap = await Rec.capture({
-      maxMs: 15000,
-      singleShot: true,
+      maxMs: 20000,
+      silenceMs: Listen.patience(),
+      measureAudio: needAcoustic,
+      onInterim: cb.onInterim,
       onRetry: () => {
-        S.limited = true;
+        if (S) S.limited = true;
+        if (cb.onRetry) cb.onRetry();
       },
     });
-    if (!cap.frames) S.limited = true;
+    if (needAcoustic && !cap.frames && S) S.limited = true;
     return cap;
   };
 
@@ -260,10 +268,10 @@ const Test = (() => {
           : "Đọc to câu sau";
     box().innerHTML = `<section class="card"><p class="cnt">Phần ${S.i + 1}/${TASKS.length} · ${R.name}</p><div class="goal" style="margin-bottom:12px"><i style="width:${pct}%"></i></div>
   <p class="vi">${ins}</p><p class="sent">${shown}</p><p class="tip">💡 ${t.hint}</p>
-  <div class="row"><button class="sec" id="tlisten">🔊 Nghe mẫu</button></div>
-  <div class="micwrap"><button class="mic" id="tmic" aria-label="Bấm để nói">🎙️</button><div class="wave"><i></i><i></i><i></i><i></i></div><span class="mlabel" id="tlabel">Bấm micro rồi đọc to</span></div>
+  <div class="row"><button type="button" class="sec with-ico" id="tlisten">${ICO_SPEAKER}<span>Nghe mẫu</span></button></div>
+  <div class="micwrap"><button type="button" class="mic" id="tmic" aria-label="Bấm để nói">${ICO_MIC_LG}</button><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><span class="mlabel" id="tlabel">Bấm micro rồi đọc to</span></div>
   <p class="hint" id="tres" aria-live="polite"></p></section>
-  <div class="nav"><button class="sec" id="tskip">Bỏ qua phần này</button><button class="go" id="tnext" disabled>Tiếp →</button></div>`;
+  <div class="nav"><button type="button" class="sec" id="tskip">Bỏ qua phần này</button><button type="button" class="go" id="tnext" disabled>Tiếp →</button></div>`;
     $("tlisten").onclick = () =>
       Voice.speak(t.text.toLowerCase().replace(/\bhe\b/, "he"), { gender: "f", rate: 0.9 });
     $("tmic").onclick = () => mic(t);
@@ -271,44 +279,74 @@ const Test = (() => {
     $("tnext").onclick = next;
   }
   async function mic(t) {
-    if (S.busy) {
-      Listen.stop();
+    if (!S) return;
+    if (!window.isSecureContext || !Listen.supported()) {
+      $("tres").textContent =
+        Listen.message(!window.isSecureContext ? "insecure" : "unsupported") +
+        (!Listen.supported() ? " Bạn có thể bỏ qua phần này." : "");
       return;
     }
+    if (S.busy) {
+      Rec.stop();
+      return;
+    }
+    const taskIdx = S.i;
     S.busy = true;
     Voice.cancel();
     const b = $("tmic"),
-      skip = $("tskip");
+      skip = $("tskip"),
+      nxt = $("tnext"),
+      hadResultBefore = !nxt.disabled,
+      sec = Math.round(Listen.patience() / 100) / 10,
+      listenHint = `Đang nghe… nói xong thì bấm lại, hoặc im lặng ${sec} giây`;
     b.classList.add("rec");
+    b.setAttribute("aria-label", "Bấm để dừng nói");
     skip.disabled = true;
-    $("tlabel").textContent =
-      "Đang nghe… nói xong thì bấm lại, hoặc im lặng " +
-      Math.round(Listen.patience() / 100) / 10 +
-      " giây";
+    nxt.disabled = true;
+    $("tlabel").textContent = listenHint;
     $("tres").textContent = "";
     let cap;
     try {
-      cap = await capture();
+      cap = await capture(t, {
+        onInterim: (tx) => {
+          if (b.isConnected && b.classList.contains("rec")) {
+            $("tlabel").textContent = tx ? `Đang nghe: “${tx.slice(0, 90)}”` : listenHint;
+          }
+        },
+        onRetry: () => {
+          if (b.isConnected) {
+            $("tlabel").textContent = "Đang thử lại micro – hãy đọc lại câu trên nhé!";
+            $("tres").textContent =
+              "Micro gặp xung đột khi phân tích âm thanh, app đã tự chuyển sang chế độ tương thích. Hãy đọc lại câu trên.";
+          }
+        },
+      });
     } catch (e) {
       console.error("Không thu được âm thanh bài test:", e);
-      $("tres").textContent = "Không thể thu âm lúc này. Hãy kiểm tra quyền micro rồi thử lại.";
+      if (b.isConnected)
+        $("tres").textContent = "Không thể thu âm lúc này. Hãy kiểm tra quyền micro rồi thử lại.";
       return;
     } finally {
       b.classList.remove("rec");
-      S.busy = false;
+      b.setAttribute("aria-label", "Bấm để nói");
+      if (S) S.busy = false;
       if (b.isConnected) {
         skip.disabled = false;
+        if (hadResultBefore) nxt.disabled = false;
         $("tlabel").textContent = "Bấm micro để thử lại";
       }
     }
+    if (!S || S.i !== taskIdx || !b.isConnected || cap.err === "aborted") return;
     const hasAcoustic = ACOUSTIC[t.type] && cap.frames && cap.frames.length;
     if (cap.err && !hasAcoustic) {
+      const code = cap.err === "no-speech" && cap.hadAudio === false ? "mic-silent" : cap.err;
       $("tres").textContent =
-        Listen.message(cap.err) + (cap.err === "unsupported" ? " Bạn có thể bỏ qua phần này." : "");
+        Listen.message(code) + (cap.err === "unsupported" ? " Bạn có thể bỏ qua phần này." : "");
       return;
     }
     if (!cap.alts.length && !hasAcoustic) {
-      $("tres").textContent = Listen.message(cap.err || "no-speech");
+      const code = cap.hadAudio === false ? "mic-silent" : cap.err || "no-speech";
+      $("tres").textContent = Listen.message(code);
       return;
     }
     const sc = evalTask(t, cap),
@@ -323,18 +361,29 @@ const Test = (() => {
             ? Math.max(prev.score, sc)
             : sc,
     };
+    const heardNote = cap.alts.length ? ` (máy nghe: “${cap.alts[0].slice(0, 80)}”)` : "";
     if (sc == null && ACOUSTIC[t.type]) {
       S.limited = true;
       $("tres").textContent =
-        "✓ Đã ghi nhận nhưng chưa phân tích được âm thanh phần này (có thể thử lại).";
+        `✓ Đã ghi nhận${heardNote} nhưng chưa phân tích được âm thanh phần này (có thể thử lại).`;
     } else if (!cap.alts.length && hasAcoustic)
       $("tres").textContent =
         "✓ Đã phân tích âm thanh. Trình duyệt không trả về bản chép lời; bạn có thể thử lại để bổ sung dữ liệu.";
-    else $("tres").textContent = "✓ Đã ghi nhận. Bạn có thể thử lại hoặc sang câu tiếp.";
-    $("tnext").disabled = false;
+    else $("tres").textContent = `✓ Đã ghi nhận${heardNote}. Bạn có thể thử lại hoặc sang câu tiếp.`;
+    nxt.disabled = false;
+  }
+  function abort() {
+    if (S && S.busy) {
+      Rec.abort();
+      Listen.abort();
+      S.busy = false;
+    }
   }
   function next() {
+    Rec.abort();
+    Listen.abort();
     Voice.cancel();
+    if (!S) return;
     S.i++;
     if (S.i >= TASKS.length) finish();
     else task();
@@ -380,5 +429,5 @@ const Test = (() => {
         )
       : intro();
   }
-  return { open, start, resultHTML, tasks: TASKS.length };
+  return { open, start, abort, resultHTML, tasks: TASKS.length };
 })();

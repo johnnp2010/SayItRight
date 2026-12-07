@@ -142,6 +142,22 @@ button.mic.rec::after {
   color: var(--bad);
 }
 
+button.go.on,
+button.sec.on,
+.ib.on {
+  animation: recBtnPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes recBtnPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(239, 68, 68, 0);
+  }
+}
+
 /* === 4. Điểm số & gạch chân từ === */
 .ring {
   animation: ringFill 0.9s 0.08s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -256,7 +272,7 @@ button.mic.rec::after {
 }
 
 .vbox > summary {
-  padding-right: 30px;
+  padding-right: 4px;
 }
 
 .gd {
@@ -320,7 +336,11 @@ button.mic.rec::after {
   right: 12px;
 }
 
-.vbox > summary > .gd,
+.vbox > .gd.out {
+  top: 7px;
+  right: 8px;
+}
+
 #dlgwrap .task > .gd {
   top: 50%;
   right: 0;
@@ -340,8 +360,8 @@ button.mic.rec::after {
 
 #v3 > #pron > .gd,
 #v3 > #talk > .gd {
-  top: -10px;
-  right: 0;
+  top: 7px;
+  right: 2px;
 }
 
 .gdpop {

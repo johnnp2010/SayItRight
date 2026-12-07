@@ -118,7 +118,7 @@
     },
     {
       key: "voice",
-      sel: ".vbox>summary",
+      sel: ".vbox",
       out: 1,
       info: {
         title: "Giọng đọc",

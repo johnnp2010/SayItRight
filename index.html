@@ -8,6 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="images/icon-192.png" />
   <link rel="apple-touch-icon" href="images/icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="SayItRight" />
   <title>SayItRight – Luyện phát âm tiếng Anh</title>
@@ -130,7 +131,7 @@
           </svg>
           <span id="streak">0</span>
         </div>
-        <button type="button" class="avatar" id="me" aria-label="Tài khoản"></button>
+        <button type="button" class="avatar" id="me" aria-label="Tài khoản" aria-expanded="false"></button>
       </div>
     </header>
 
@@ -177,7 +178,7 @@
             </svg>
             <span>Nghe mẫu</span>
           </button>
-          <button type="button" class="sec" id="speed">Chậm</button>
+          <button type="button" class="sec" id="speed" aria-pressed="false">Tốc độ: Thường</button>
         </div>
         <div class="micwrap">
           <button type="button" class="mic" id="mic" aria-label="Bấm để nói">
@@ -417,7 +418,7 @@
           <span>Tiếp tục với Facebook</span>
         </button>
         <div class="or"><span>hoặc dùng tài khoản trong máy này</span></div>
-        <input id="lname" placeholder="Tên của bạn" maxlength="30" autocomplete="nickname" />
+        <input id="lname" placeholder="Tên của bạn" maxlength="30" autocomplete="name" />
         <button type="button" class="go btn-full" id="blocal">Vào học</button>
         <p class="hint" id="lnote"></p>
       </div>

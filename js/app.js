@@ -1,5 +1,5 @@
 // SayItRight – ứng dụng chính: luyện nói, bài học lớp 11 + shadowing, tiến độ, đăng nhập
-const APP_VERSION = "v56 · 06/12/2026";
+const APP_VERSION = "v60 · 07/12/2026";
 const $ = (id) => document.getElementById(id);
 const z2 = (n) => String(n).padStart(2, "0");
 const key = (d) => d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate());
@@ -330,6 +330,7 @@ function renderLevels() {
     b.textContent = k;
     b.setAttribute("aria-pressed", k === level);
     b.onclick = () => {
+      Listen.abort();
       level = k;
       idx = 0;
       renderLevels();
@@ -387,22 +388,31 @@ $("sent").onclick = (e) => {
 $("listen").onclick = () => list.length && Voice.speak(list[idx][0], { gender: "f", rate });
 $("speed").onclick = () => {
   rate = rate === 0.9 ? 0.75 : 0.9;
-  $("speed").textContent = rate === 0.9 ? "Thường" : "Chậm";
+  const slow = rate < 0.9;
+  $("speed").textContent = slow ? "Tốc độ: Chậm" : "Tốc độ: Thường";
+  $("speed").setAttribute("aria-pressed", String(slow));
 };
 $("prev").onclick = () => {
   if (list.length) {
+    Listen.abort();
     idx = (idx - 1 + list.length) % list.length;
     show();
   }
 };
 $("next").onclick = () => {
   if (list.length) {
+    Listen.abort();
     idx = (idx + 1) % list.length;
     show();
   }
 };
+const inApp = Listen.inAppBrowser && Listen.inAppBrowser();
 if (!SR || !window.isSecureContext) {
   $("warn").textContent = Listen.message(!window.isSecureContext ? "insecure" : "unsupported");
+  $("warn").style.display = "block";
+} else if (inApp) {
+  $("warn").textContent =
+    `Bạn đang mở trong trình duyệt của ${inApp} nên micro hoặc đăng nhập Google/Facebook có thể không ổn định. Hãy bấm dấu ⋯ (hoặc Chia sẻ) chọn “Mở bằng Chrome / Safari”.`;
   $("warn").style.display = "block";
 }
 $("mic").onclick = async () => {
@@ -417,13 +427,26 @@ $("mic").onclick = async () => {
     return;
   }
   Voice.cancel();
-  const sec = Math.round(Listen.patience() / 100) / 10;
+  const targetLevel = level,
+    targetIdx = idx,
+    sec = Math.round(Listen.patience() / 100) / 10,
+    idleHint = `Đang nghe… nói xong thì bấm lại, hoặc im lặng ${sec} giây để chấm`;
   $("mic").classList.add("rec");
-  $("mlabel").textContent = `Đang nghe… nói xong thì bấm lại, hoặc im lặng ${sec} giây để chấm`;
+  $("mic").setAttribute("aria-label", "Bấm để dừng nói");
+  $("mlabel").textContent = idleHint;
   setMood("ok");
-  const r = await Listen.run({ maxMs: 30000 });
+  const r = await Listen.run({
+    maxMs: 30000,
+    onInterim: (tx) => {
+      if ($("mic").classList.contains("rec")) {
+        $("mlabel").textContent = tx ? `Đang nghe: “${tx.slice(0, 90)}”` : idleHint;
+      }
+    },
+  });
   $("mic").classList.remove("rec");
+  $("mic").setAttribute("aria-label", "Bấm để nói");
   $("mlabel").textContent = "Bấm vào micro và đọc to câu trên";
+  if (r.err === "aborted" || level !== targetLevel || idx !== targetIdx) return;
   if (r.err) {
     $("result").innerHTML = `<p class="hint">${esc(Listen.message(r.err))}</p>`;
     return;
@@ -486,6 +509,8 @@ const gate = async () => {
 const interrupted = () => stopFlag || skipFlag || paused;
 function abortStep() {
   Voice.cancel();
+  Rec.abort();
+  Listen.abort();
   try {
     cur && cur.abort();
   } catch (e) {}
@@ -571,6 +596,8 @@ function lineBadge(i) {
 let lmode = "dlg";
 function setMode(m) {
   if (busy) return;
+  Rec.abort();
+  Listen.abort();
   lmode = m;
   [
     ["mdD", "dlg"],
@@ -608,6 +635,8 @@ function loadUnit(u) {
   // Tải toàn bộ giao diện của một Unit: tên bài, ảnh, vai hội thoại,
   // danh sách câu và lịch sử shadowing đã lưu gần nhất.
   if (busy) return;
+  Rec.abort();
+  Listen.abort();
   UI = u;
   const D = LESSONS[u];
   LES = D.lines;
@@ -718,6 +747,22 @@ async function audioDiag() {
   L.push(
     "Tuỳ chọn dùng giọng thu âm: " + (store.useClips !== false ? "đang BẬT ✅" : "đang TẮT ❌"),
   );
+  L.push("Kết nối bảo mật (HTTPS/localhost): " + (window.isSecureContext ? "có ✅" : "không ❌"));
+  L.push("Thiết bị: " + (Rec.isMobile && Rec.isMobile() ? "Di động" : "Máy tính"));
+  if (Listen.inAppBrowser && Listen.inAppBrowser()) {
+    L.push("⚠️ Đang mở trong trình duyệt tích hợp: " + Listen.inAppBrowser() + " (nên mở bằng Chrome/Safari)");
+  }
+  L.push("Nhận diện giọng nói (SpeechRecognition): " + (SR ? "hỗ trợ ✅" : "không hỗ trợ ❌"));
+  L.push(
+    "API Micro (getUserMedia): " +
+      (navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? "hỗ trợ ✅" : "không hỗ trợ ❌"),
+  );
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const perm = await navigator.permissions.query({ name: "microphone" });
+      L.push("Quyền Micro hiện tại: " + perm.state);
+    }
+  } catch (e) {}
   show();
   const c = typeof CLIPS !== "undefined" && CLIPS[UI];
   if (!c) L.push(`Unit ${UI + 1}: không có file âm thanh (chỉ Unit 1–4 có).`);
@@ -814,7 +859,7 @@ function mark(i) {
   if (i >= 0) {
     const l = $("ln" + i);
     l.classList.add("now");
-    l.scrollIntoView({ block: "center", behavior: "smooth" });
+    l.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 }
 // Một lượt shadowing: nghe mẫu -> đọc theo -> chấm. Trả về số điểm, -1 (chưa nghe thấy), "aborted" hoặc "error"
@@ -839,28 +884,48 @@ async function attemptLine(i, tries) {
   if (interrupted()) return "aborted";
   const L = $("ln" + i);
   L.classList.add("rec");
-  msg(
-    `🎤 Bước 2: đọc theo ngay! (tự chấm sau ${Math.round(Listen.patience() / 100) / 10} giây im lặng, hoặc bấm “Nói xong”)`,
-  );
+  const sec = Math.round(Listen.patience() / 100) / 10;
+  const listenPrompt = `🎤 Bước 2: đọc theo ngay! (tự chấm sau ${sec} giây im lặng, hoặc bấm “Nói xong”)`;
+  msg(listenPrompt);
   const words = LES[i][1].trim().split(/\s+/).filter(Boolean).length;
   const mobile =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const maxMs = Math.max(mobile ? 60000 : 45000, Math.min(90000, words * 1800));
   const silenceMs = Math.max(Listen.patience(), mobile ? 4500 : 3000);
-  const a = await Rec.capture({ maxMs, silenceMs, measureAudio: true });
+  const source = clipFor(i);
+  const a = await Rec.capture({
+    maxMs,
+    silenceMs,
+    measureAudio: !!source,
+    onInterim: (tx) => {
+      if (!interrupted() && L.classList.contains("rec")) {
+        msg(tx ? `🎤 Đang nghe: “${tx.slice(0, 90)}” (bấm “Nói xong” để chấm ngay)` : listenPrompt);
+      }
+    },
+    onRetry: () => {
+      if (!interrupted()) {
+        msg("🎤 Micro bị xung đột khi phân tích âm thanh – hãy đọc lại câu này nhé!");
+      }
+    },
+  });
   L.classList.remove("rec");
   if (interrupted()) return "aborted";
   if (a.err && a.err !== "no-speech" && a.err !== "aborted") {
-    msg(Listen.message(a.err));
-    return "error";
+    const errText = Listen.message(a.err);
+    msg(errText);
+    return { err: errText };
   }
   if (!a.alts.length || a.err) {
     if (a.measureError === "NotAllowedError" || a.measureError === "PermissionDeniedError") {
-      msg(
-        "Micro bị từ chối quyền. Mở cài đặt trình duyệt > Quyền trang web > Micro, cho phép trang SayItRight rồi thử lại.",
-      );
-      return "error";
+      const errText =
+        "Micro bị từ chối quyền. Mở cài đặt trình duyệt > Quyền trang web > Micro, cho phép trang SayItRight rồi thử lại.";
+      msg(errText);
+      return { err: errText };
+    }
+    if (a.hadAudio === false) {
+      msg(Listen.message("mic-silent"));
+      return -2;
     }
     return -1;
   }
@@ -870,36 +935,21 @@ async function attemptLine(i, tries) {
   });
   const textScore = Math.round(best.total * 100),
     ok = (k) => norm(target[k]);
-  const source = clipFor(i);
   let grade = textScore,
     detail = null;
-  if (source) {
-    if (!a.frames) {
-      msg(
-        a.measureError === "NotAllowedError"
-          ? "Không thể phân tích độ nhấn: hãy cấp quyền Micro cho trang rồi thử lại."
-          : "Không thu được âm thanh để so sánh với giọng mẫu. Hãy cho phép micro và thử lại bằng Chrome/Edge.",
-      );
-      return "error";
-    }
+  if (source && a.frames && a.frames.length) {
     try {
       const [reference] = await Promise.all([referenceAnalysis(source)]);
       const heard = Ana.analyze(a.frames);
       const joins = Feat.linkPairs(LES[i][1]);
       const comparison = Ana.compare(reference, heard, Feat.words(LES[i][1]), joins);
-      if (!comparison) {
-        msg(
-          "Âm thanh chưa đủ rõ để so sánh nhấn giọng với mẫu. Hãy nói gần micro hơn rồi thử lại.",
-        );
-        return "error";
+      if (comparison) {
+        detail = { text: textScore, ...comparison };
+        grade = Math.round(textScore * 0.4 + comparison.prosody * 0.6);
+        if (comparison.linking != null && comparison.linking < 65) grade = Math.min(grade, 69);
       }
-      detail = { text: textScore, ...comparison };
-      grade = Math.round(textScore * 0.4 + comparison.prosody * 0.6);
-      if (comparison.linking != null && comparison.linking < 65) grade = Math.min(grade, 69);
     } catch (e) {
-      console.error("Không phân tích được audio mẫu shadowing:", e);
-      msg(e.message || "Không phân tích được audio mẫu; hãy tải lại bài và thử lại.");
-      return "error";
+      console.warn("Không phân tích được audio mẫu shadowing, tạm chấm theo chữ:", e);
     }
   }
   record(
@@ -937,10 +987,10 @@ async function shadowUntilPass(i) {
       }
       break;
     }
-    if (r === "error") return { res: "error", tries, best };
-    if (r === -1) {
-      msg("Chưa nghe thấy giọng bạn – nghe lại và thử nữa nhé.");
-      await sleep(900);
+    if (r === "error" || (r && r.err)) return { res: "error", err: r && r.err, tries, best };
+    if (r === -1 || r === -2) {
+      if (r === -1) msg("Chưa nghe thấy giọng bạn – nghe lại và thử nữa nhé.");
+      await sleep(r === -2 ? 1500 : 900);
       continue;
     }
     if (r.score > best) {
@@ -1034,7 +1084,8 @@ async function runSession0(idxs, role) {
   const targetCount = idxs.filter(
     (i) => LES[i][0] && (role === "all" || LES[i][0] === role),
   ).length;
-  let failed = false;
+  let failed = false,
+    failMsg = "";
   if (idxs.length > 1) {
     document.querySelectorAll(".tx span").forEach((x) => (x.className = ""));
   }
@@ -1063,7 +1114,10 @@ async function runSession0(idxs, role) {
     }
     const o = await shadowUntilPass(i);
     if (o.res === "error" || o.res === "stop") {
-      if (o.res === "error") failed = true;
+      if (o.res === "error") {
+        failed = true;
+        if (o.err) failMsg = o.err;
+      }
       if (o.res === "stop" && o.best >= 0) out.push({ i, ...o });
       break;
     }
@@ -1109,7 +1163,7 @@ async function runSession0(idxs, role) {
     }
     msg(
       failed
-        ? "Phiên luyện đã dừng vì không thể đo/so sánh âm thanh. Hãy kiểm tra quyền micro và tải lại audio mẫu."
+        ? failMsg || "Phiên luyện đã dừng vì không thể dùng micro. Hãy kiểm tra quyền micro rồi thử lại."
         : stopFlag
           ? "Đã kết thúc phiên luyện."
           : "Hoàn thành bài shadowing! 🎉",
@@ -1119,7 +1173,7 @@ async function runSession0(idxs, role) {
     msg("Đã kết thúc.");
   } else if (failed)
     msg(
-      "Phiên luyện đã dừng vì không thể đo/so sánh âm thanh. Hãy kiểm tra quyền micro và tải lại audio mẫu.",
+      failMsg || "Phiên luyện đã dừng vì không thể dùng micro. Hãy kiểm tra quyền micro rồi thử lại.",
     );
 }
 $("lines").onclick = async (e) => {
@@ -1186,7 +1240,7 @@ $("sskip").onclick = () => {
   $("spause").textContent = "Tạm dừng";
   abortStep();
 };
-$("sdone").onclick = () => Listen.stop();
+$("sdone").onclick = () => Rec.stop();
 $("sstop").onclick = () => {
   if (!busy) return;
   stopFlag = true;
@@ -1329,6 +1383,7 @@ let authErrMsg = "";
 function showAuthError(e, p) {
   const c = e && e.code;
   const label = p === "google" ? "Google" : p === "facebook" ? "Facebook" : "Google/Facebook";
+  const inAppName = Listen.inAppBrowser && Listen.inAppBrowser();
   authErrMsg =
     c === "no-firebase"
       ? "Chưa cấu hình Firebase nên chưa đăng nhập được bằng " +
@@ -1337,8 +1392,12 @@ function showAuthError(e, p) {
       : c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request"
         ? "Bạn đã đóng cửa sổ đăng nhập."
         : c === "auth/unauthorized-domain"
-          ? "Tên miền này chưa được thêm vào Authorized domains của Firebase."
-          : "Không đăng nhập được (mã lỗi: " + (c || "không xác định") + ").";
+          ? "Tên miền Netlify này chưa được thêm vào Authorized domains của Firebase."
+          : c === "auth/network-request-failed"
+            ? "Không kết nối được máy chủ đăng nhập. Hãy kiểm tra Internet rồi thử lại."
+            : inAppName
+              ? `Google/Facebook chặn đăng nhập bên trong ${inAppName}. Hãy mở website bằng trình duyệt Chrome hoặc Safari, hoặc dùng tài khoản trong máy.`
+              : "Không đăng nhập được (mã lỗi: " + (c || "không xác định") + ").";
   $("lnote").textContent = authErrMsg;
 }
 function showLogin() {
@@ -1436,14 +1495,24 @@ $("lname").onkeydown = (e) => {
   if (e.key === "Enter") Auth.signLocal($("lname").value);
 };
 $("me").onclick = () => {
-  $("umenu").hidden = !$("umenu").hidden;
+  const nextHidden = !$("umenu").hidden;
+  $("umenu").hidden = nextHidden;
+  $("me").setAttribute("aria-expanded", String(!nextHidden));
 };
 $("bout").onclick = async () => {
   $("umenu").hidden = true;
+  $("me").setAttribute("aria-expanded", "false");
   await Auth.signOut();
 };
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#me") && !e.target.closest("#umenu")) $("umenu").hidden = true;
+  if (!e.target.closest("#me") && !e.target.closest("#umenu")) {
+    $("umenu").hidden = true;
+    $("me").setAttribute("aria-expanded", "false");
+  }
+  const vbox = document.querySelector(".vbox[open]");
+  if (vbox && !vbox.contains(e.target) && window.innerWidth >= 1060) {
+    vbox.removeAttribute("open");
+  }
 });
 $("mgo").onclick = () => {
   $("modal").hidden = true;
@@ -1459,6 +1528,9 @@ function openTab(v) {
   // Điều hướng tab chính: bật/mở tab được chọn, cập nhật thanh điều hướng,
   // chạy lại animation nhẹ và gọi dữ liệu riêng (test hoặc thống kê) khi cần.
   if (busy && v !== "v3") return toast("Hãy kết thúc phiên shadowing trước khi chuyển tab.");
+  Rec.abort();
+  Listen.abort();
+  if (typeof Test !== "undefined" && Test.abort) Test.abort();
   document.querySelectorAll(".tabs button").forEach((x) => {
     if (x.dataset.v === v) x.setAttribute("aria-current", "page");
     else x.removeAttribute("aria-current");

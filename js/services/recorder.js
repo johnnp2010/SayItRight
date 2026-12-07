@@ -3,18 +3,32 @@ const Listen = (() => {
   let h = null;
   const patience = () => (typeof store !== "undefined" && store && store.patience) || 3000;
   const supported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  const mobileUA = () =>
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+  const isIOS = () =>
+    /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const mobileUA = () => /Android/i.test(navigator.userAgent || "") || isIOS();
+  function inAppBrowser() {
+    const ua = navigator.userAgent || "";
+    if (/Zalo/i.test(ua)) return "Zalo";
+    if (/FBAN|FBAV|FBIOS|Messenger/i.test(ua)) return "Facebook / Messenger";
+    if (/Instagram/i.test(ua)) return "Instagram";
+    if (/Line\//i.test(ua)) return "LINE";
+    if (/BytedanceWebview|Musical_ly|TikTok/i.test(ua)) return "TikTok";
+    if (/; wv\)/i.test(ua)) return "trình duyệt tích hợp";
+    return null;
+  }
   function message(code) {
     if (code === "insecure")
       return "Cần mở website bằng HTTPS để dùng micro. Hãy mở liên kết của website, không mở tệp index.html trực tiếp.";
     if (code === "unsupported") {
       const ua = navigator.userAgent || "";
-      if (/iPhone|iPad|iPod/i.test(ua))
-        return "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Safari mới nhất, không mở bên trong Zalo/Facebook; nếu vẫn không được, thử Chrome/Edge trên máy tính.";
+      const app = inAppBrowser();
+      if (app)
+        return `Trình duyệt bên trong ${app} không hỗ trợ micro. Hãy bấm dấu ⋯ (hoặc Chia sẻ) chọn “Mở bằng Safari / Chrome”.`;
+      if (isIOS())
+        return "Trình duyệt này trên iPhone/iPad chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Safari mới nhất (Chrome trên iPhone chưa hỗ trợ Web Speech API).";
       if (/Android/i.test(ua))
-        return "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Chrome mới nhất trên Android hoặc Chrome/Edge trên máy tính.";
+        return "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Google Chrome mới nhất trên Android.";
       return "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge mới nhất.";
     }
     if (code === "not-allowed" || code === "service-not-allowed")
@@ -23,6 +37,8 @@ const Listen = (() => {
       return "Dịch vụ nhận diện giọng nói không kết nối được. Hãy kiểm tra Internet, tắt VPN/chặn mạng nếu có, rồi thử lại.";
     if (code === "audio-capture")
       return "Không truy cập được micro. Hãy đóng ứng dụng khác đang dùng micro, kiểm tra quyền Micro và thử lại.";
+    if (code === "mic-silent")
+      return "Micro chưa nhận được tín hiệu âm thanh. Hãy kiểm tra xem micro máy tính/tai nghe có đang tắt tiếng (mute) hoặc chọn sai thiết bị đầu vào không, rồi thử lại.";
     if (code === "no-speech")
       return "Chưa nghe thấy tiếng nói. Hãy tăng âm lượng giọng nói, nói gần micro hơn và thử lại.";
     if (code === "language-not-supported" || code === "language-unavailable")
@@ -37,52 +53,61 @@ const Listen = (() => {
       "). Hãy thử lại trong Chrome/Edge mới nhất."
     );
   }
-  // o: {maxMs, silenceMs}. Trả về {alts, conf, err}
+  // o: {maxMs, silenceMs, singleShot, onInterim, onSound}. Trả về {alts, conf, err, stoppedByUser}
   function run(o = {}) {
+    if (h) {
+      try {
+        h.abort();
+      } catch (e) {}
+    }
     return new Promise((res) => {
       const SRc = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!window.isSecureContext) return res({ err: "insecure" });
-      if (!SRc) return res({ err: "unsupported" });
+      if (!window.isSecureContext) return res({ err: "insecure", alts: [] });
+      if (!SRc) return res({ err: "unsupported", alts: [] });
       const maxMs = o.maxMs || (mobileUA() ? 60000 : 45000),
         silenceMs = o.silenceMs || (mobileUA() ? 4000 : patience());
       let r;
       try {
         r = new SRc();
       } catch (e) {
-        return res({ err: "start" });
+        return res({ err: "start", alts: [] });
       }
+      const ios = isIOS();
       r.lang = "en-US";
-      r.continuous = !o.singleShot;
+      r.continuous = !o.singleShot && !ios;
       r.interimResults = true;
       r.maxAlternatives = 3;
       let carry = [],
         sessionFinal = [],
-        sessionFinalConf = [],
         interim = "",
         lastAct = Date.now(),
         t0 = Date.now(),
         started = false,
         done = false,
         stopReq = false,
+        stoppedByUser = false,
         abortReq = false,
         fatal = null,
-        iv = null;
+        iv = null,
+        stopFallback = null,
+        restartTimer = null;
+      const normalizeText = (x) =>
+        (x || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9'\s]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
       const mergeCarry = (a, b) => {
-        const normalized = (x) =>
-          (x || "")
-            .toLowerCase()
-            .replace(/[^a-z0-9'\s]/g, " ")
-            .replace(/\s+/g, " ")
-            .trim();
         if (!b.length) return a;
-        const na = a.map((x) => normalized(x));
-        let out = a.slice();
-        b.forEach((x, i) => {
-          if (!x) return;
-          const nx = normalized(x),
+        const na = a.map((x) => normalizeText(x.alts[0]));
+        const out = a.slice();
+        b.forEach((seg) => {
+          const primary = seg && seg.alts && seg.alts[0];
+          if (!primary) return;
+          const nx = normalizeText(primary),
             prev = na[out.length - 1];
           if (nx && !na.includes(nx) && (nx.length < 18 || prev !== nx)) {
-            out.push(x);
+            out.push(seg);
             na.push(nx);
           }
         });
@@ -92,50 +117,82 @@ const Listen = (() => {
         if (done) return;
         done = true;
         clearInterval(iv);
-        h = null;
-        let list = [];
+        clearTimeout(stopFallback);
+        clearTimeout(restartTimer);
+        if (h === ctrl) h = null;
+        if (abortReq) return res({ err: "aborted", alts: [], stoppedByUser: true });
         let finals = mergeCarry(carry, sessionFinal);
-        if (interim.trim()) finals = mergeCarry(finals, [interim.trim()]);
-        if (finals.length)
-          list = finals.map((text, i) => ({ alts: [text], conf: sessionFinalConf[i] || null }));
-        if (!list.length) return res(fatal ? { err: fatal } : { alts: [] });
+        if (interim.trim()) finals = mergeCarry(finals, [{ alts: [interim.trim()], conf: null }]);
+        if (!finals.length)
+          return res(fatal ? { err: fatal, alts: [], stoppedByUser } : { alts: [], stoppedByUser });
         const alts = [0, 1, 2]
           .map((k) =>
-            list
+            finals
               .map((s) => s.alts[k] || s.alts[0])
               .join(" ")
               .replace(/\s+/g, " ")
               .trim(),
           )
           .filter((x, i, a) => x && a.indexOf(x) === i);
-        const cs = list.map((s) => s.conf).filter((x) => x != null);
-        res({ alts, conf: cs.length ? cs.reduce((a, b) => a + b) / cs.length : null });
+        const cs = finals.map((s) => s.conf).filter((x) => x != null && x > 0);
+        res({
+          alts,
+          conf: cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : null,
+          stoppedByUser,
+        });
       };
-      const stop = () => {
+      const stop = (byUser = false) => {
+        if (done) return;
         stopReq = true;
+        if (byUser) stoppedByUser = true;
+        clearTimeout(restartTimer);
+        clearTimeout(stopFallback);
+        stopFallback = setTimeout(finish, 1500);
         try {
           r.stop();
         } catch (e) {
           finish();
         }
       };
+      r.onsoundstart = () => {
+        lastAct = Date.now();
+        if (o.onSound) o.onSound();
+      };
+      r.onspeechstart = () => {
+        lastAct = Date.now();
+      };
       r.onresult = (e) => {
         lastAct = Date.now();
         started = true;
         sessionFinal = [];
-        sessionFinalConf = [];
         interim = "";
         for (let i = 0; i < e.results.length; i++) {
           const R = e.results[i];
-          const text = R[0].transcript.trim();
-          if (!text) continue;
+          const segAlts = [];
+          for (let k = 0; k < Math.min(3, R.length); k++) {
+            const tx = (R[k] && R[k].transcript ? R[k].transcript : "").trim();
+            if (tx && !segAlts.includes(tx)) segAlts.push(tx);
+          }
+          if (!segAlts.length) continue;
           if (R.isFinal) {
-            sessionFinal.push(text);
-            sessionFinalConf.push(R[0].confidence);
-          } else interim = (interim + " " + text).trim();
+            sessionFinal.push({
+              alts: segAlts,
+              conf: R[0] && Number.isFinite(R[0].confidence) ? R[0].confidence : null,
+            });
+          } else {
+            interim = (interim + " " + segAlts[0]).trim();
+          }
         }
         const previews = mergeCarry(carry, sessionFinal);
-        if (o.onInterim) o.onInterim(mergeCarry(previews, interim ? [interim] : []).join(" "));
+        const previewText = mergeCarry(
+          previews,
+          interim ? [{ alts: [interim], conf: null }] : [],
+        )
+          .map((s) => s.alts[0])
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (o.onInterim) o.onInterim(previewText);
       };
       r.onerror = (e) => {
         if (e.error !== "aborted") fatal = e.error;
@@ -143,9 +200,10 @@ const Listen = (() => {
       r.onend = () => {
         if (done) return;
         carry = mergeCarry(carry, sessionFinal);
-        // Trình duyệt mobile thường tự ngắt recognition sớm; khởi động lại trong cùng lượt
-        // thay vì chấp nhận đoạn vừa nghe đã bị cắt.
+        // Trình duyệt Android thường tự ngắt recognition sớm; chờ ngắn rồi khởi động lại
+        // trong cùng lượt để ghép câu nói chậm. Trên iOS Safari dùng chế độ tự kết thúc để tránh lỗi InvalidStateError.
         if (
+          !ios &&
           !o.singleShot &&
           !stopReq &&
           !abortReq &&
@@ -154,38 +212,46 @@ const Listen = (() => {
           Date.now() - t0 < maxMs
         ) {
           sessionFinal = [];
-          sessionFinalConf = [];
           interim = "";
-          try {
-            r.start();
-            return;
-          } catch (e) {
-            fatal = "audio-capture";
-          }
+          clearTimeout(restartTimer);
+          restartTimer = setTimeout(() => {
+            if (done || stopReq || abortReq) return;
+            try {
+              r.start();
+            } catch (e) {
+              finish();
+            }
+          }, 120);
+          return;
         }
         finish();
       };
       iv = setInterval(() => {
         const now = Date.now();
-        if (now - t0 > maxMs) stop();
-        else if (started && now - lastAct > silenceMs) stop();
+        if (now - t0 > maxMs) stop(false);
+        else if (started && now - lastAct > silenceMs) stop(false);
       }, 150);
-      h = {
-        stop,
+      const ctrl = {
+        stop: () => stop(true),
         abort: () => {
           abortReq = true;
+          stoppedByUser = true;
+          clearTimeout(restartTimer);
+          clearTimeout(stopFallback);
           try {
             r.abort();
           } catch (e) {}
           finish();
         },
       };
+      h = ctrl;
       try {
         r.start();
       } catch (e) {
         clearInterval(iv);
-        h = null;
-        res({ err: "start" });
+        clearTimeout(stopFallback);
+        if (h === ctrl) h = null;
+        res({ err: "start", alts: [] });
       }
     });
   }
@@ -200,6 +266,9 @@ const Listen = (() => {
     active: () => !!h,
     patience,
     supported,
+    inAppBrowser,
+    isIOS,
+    mobileUA,
     message,
   };
 })();
@@ -212,35 +281,61 @@ const Rec = (() => {
     /Android|iPhone|iPad|iPod/i.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const state = { noMeter: mobile };
+  let activeCtrl = null;
   class Meter {
+    constructor(onLevel) {
+      this.onLevel = onLevel || null;
+      this.frames = [];
+      this.maxRms = 0;
+      this.stopped = false;
+    }
     async start() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
         throw new Error("Microphone API is unavailable");
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: true,
-        },
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { autoGainControl: true },
+        });
+      } catch (e) {
+        if (e && (e.name === "OverconstrainedError" || e.name === "TypeError")) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw e;
+        }
+      }
+      if (this.stopped) {
+        try {
+          stream.getTracks().forEach((t) => t.stop());
+        } catch (e) {}
+        return;
+      }
+      this.stream = stream;
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AC();
         if (this.ctx.state === "suspended") await this.ctx.resume();
+        if (this.stopped) {
+          this.stop();
+          return;
+        }
         this.an = this.ctx.createAnalyser();
         this.an.fftSize = 2048;
         this.ctx.createMediaStreamSource(this.stream).connect(this.an);
         this.buf = new Float32Array(2048);
         this.frames = [];
+        this.maxRms = 0;
         this.t0 = performance.now();
         this.timer = setInterval(() => {
           this.an.getFloatTimeDomainData(this.buf);
           const r = Ana.rms(this.buf);
+          if (r > this.maxRms) this.maxRms = r;
           this.frames.push({
             t: (performance.now() - this.t0) / 1000,
             rms: r,
             f0: Ana.pitch(this.buf, this.ctx.sampleRate),
           });
+          if (this.onLevel) this.onLevel(r);
         }, 25);
       } catch (e) {
         this.stop();
@@ -248,82 +343,263 @@ const Rec = (() => {
       }
     }
     stop() {
+      this.stopped = true;
       clearInterval(this.timer);
+      this.timer = null;
       try {
         this.stream && this.stream.getTracks().forEach((t) => t.stop());
       } catch (e) {}
+      this.stream = null;
       try {
         this.ctx && this.ctx.close();
       } catch (e) {}
+      this.ctx = null;
       return this.frames || [];
     }
   }
   const listen = (o) => Listen.run(o);
-  // o.maxMs: thời gian nghe tối đa. Trả về {alts, conf, err, frames, elapsed, limited}
+  // o: {maxMs, silenceMs, singleShot, measureAudio, onInterim, onLevel, onRetry}
+  // Trả về {alts, conf, err, frames, measureError, meterPeak, hadAudio, elapsed, limited}
   async function capture(o = {}) {
+    if (activeCtrl) activeCtrl.cancel("abort");
+    let cancelResolve = null;
+    const cancelPromise = new Promise((resolve) => {
+      cancelResolve = resolve;
+    });
+    const ctrl = {
+      aborted: false,
+      stopped: false,
+      listening: false,
+      meter: null,
+      cancel(mode) {
+        if (mode === "abort") this.aborted = true;
+        this.stopped = true;
+        if (this.meter && (mode === "abort" || !this.listening)) this.meter.stop();
+        if (cancelResolve) {
+          const fn = cancelResolve;
+          cancelResolve = null;
+          fn(mode);
+        }
+        if (mode === "abort") Listen.abort();
+        else Listen.stop();
+      },
+    };
+    activeCtrl = ctrl;
+
     let meter = null;
     let measureError = null;
-    let mobileMeterTask = null;
-    if (o.measureAudio === true || !state.noMeter) {
-      const candidate = new Meter();
-      if (mobile) {
-        mobileMeterTask = (async () => {
-          await sleep(300);
-          try {
-            await candidate.start();
-            meter = candidate;
-          } catch (e) {
-            measureError = (e && e.name) || "unavailable";
-            state.noMeter = true;
-          }
-        })();
-      } else {
-        try {
-          await candidate.start();
-          meter = candidate;
-        } catch (e) {
-          measureError = (e && e.name) || "unavailable";
+    let meterPeak = null;
+    const t0 = performance.now();
+
+    // Chế độ chỉ thu sóng âm (không dùng SpeechRecognition): dùng cho bài so sánh Careful/Fast trên điện thoại
+    if (o.audioOnly) {
+      const candidate = new Meter(o.onLevel);
+      ctrl.meter = candidate;
+      const startTask = candidate
+        .start()
+        .then(() => ({ ok: true }))
+        .catch((e) => ({ err: e }));
+      const outcome = await Promise.race([
+        startTask,
+        cancelPromise.then((mode) => ({ canceled: mode })),
+      ]);
+      if (outcome.canceled) {
+        candidate.stop();
+        if (activeCtrl === ctrl) activeCtrl = null;
+        return {
+          alts: [],
+          conf: null,
+          err: outcome.canceled === "abort" ? "aborted" : undefined,
+          frames: null,
+          measureError: null,
+          meterPeak: null,
+          hadAudio: null,
+          elapsed: 0,
+          limited: true,
+        };
+      }
+      if (outcome.err) {
+        measureError = (outcome.err && outcome.err.name) || "unavailable";
+        if (activeCtrl === ctrl) activeCtrl = null;
+        const errCode =
+          measureError === "NotAllowedError" || measureError === "PermissionDeniedError"
+            ? "not-allowed"
+            : "audio-capture";
+        return {
+          alts: [],
+          conf: null,
+          err: errCode,
+          frames: null,
+          measureError,
+          meterPeak: null,
+          hadAudio: false,
+          elapsed: 0,
+          limited: true,
+        };
+      }
+      meter = candidate;
+      ctrl.listening = true;
+      const maxDur = Math.min(o.maxMs || 7000, 9000);
+      const silenceStopMs = o.silenceMs || 1200;
+      let heardVoice = false,
+        lastVoiceAt = performance.now();
+      const origOnLevel = candidate.onLevel;
+      candidate.onLevel = (r) => {
+        if (origOnLevel) origOnLevel(r);
+        if (r >= 0.015) {
+          heardVoice = true;
+          lastVoiceAt = performance.now();
+        }
+      };
+      await new Promise((resolve) => {
+        let done = false;
+        const end = () => {
+          if (done) return;
+          done = true;
+          clearInterval(timer);
+          resolve();
+        };
+        const timer = setInterval(() => {
+          const now = performance.now();
+          if (ctrl.aborted || ctrl.stopped || now - t0 >= maxDur) end();
+          else if (heardVoice && now - lastVoiceAt >= silenceStopMs) end();
+        }, 120);
+        cancelPromise.then(end);
+      });
+      meterPeak = meter.maxRms;
+      const frames = meter.stop();
+      if (activeCtrl === ctrl) activeCtrl = null;
+      return {
+        alts: [],
+        conf: null,
+        err: ctrl.aborted ? "aborted" : undefined,
+        frames,
+        measureError: null,
+        meterPeak,
+        hadAudio: meterPeak >= 0.008,
+        elapsed: (performance.now() - t0) / 1000,
+        limited: false,
+      };
+    }
+
+    // Trên điện thoại (state.noMeter === true), luôn ưu tiên SpeechRecognition thuần để tránh xung đột phần cứng micro
+    const wantMeter = o.measureAudio === false ? false : !state.noMeter;
+
+    if (wantMeter) {
+      const candidate = new Meter(o.onLevel);
+      ctrl.meter = candidate;
+      const startTask = candidate
+        .start()
+        .then(() => ({ ok: true }))
+        .catch((e) => ({ err: e }));
+      const outcome = await Promise.race([
+        startTask,
+        cancelPromise.then((mode) => ({ canceled: mode })),
+      ]);
+      if (outcome.canceled) {
+        candidate.stop();
+        if (activeCtrl === ctrl) activeCtrl = null;
+        return {
+          alts: [],
+          conf: null,
+          err: outcome.canceled === "abort" ? "aborted" : undefined,
+          frames: null,
+          measureError: null,
+          meterPeak: null,
+          hadAudio: null,
+          elapsed: 0,
+          limited: true,
+        };
+      }
+      if (outcome.ok && !candidate.stopped) {
+        meter = candidate;
+      } else if (outcome.err) {
+        measureError = (outcome.err && outcome.err.name) || "unavailable";
+        if (measureError !== "NotAllowedError" && measureError !== "PermissionDeniedError") {
           state.noMeter = true;
         }
       }
     }
-    const t0 = performance.now();
-    let res,
+
+    if (ctrl.aborted) {
+      if (meter) meter.stop();
+      if (activeCtrl === ctrl) activeCtrl = null;
+      return {
+        alts: [],
+        conf: null,
+        err: "aborted",
+        frames: null,
+        measureError,
+        meterPeak: null,
+        hadAudio: null,
+        elapsed: 0,
+        limited: true,
+      };
+    }
+
+    const listenOpts = {
+      maxMs: o.maxMs,
+      silenceMs: o.silenceMs,
+      singleShot: o.singleShot,
+      onInterim: o.onInterim,
+    };
+    let res = { alts: [] },
       frames = null;
+    ctrl.listening = true;
     try {
-      res = await listen({ maxMs: o.maxMs, silenceMs: o.silenceMs, singleShot: o.singleShot });
-      if (
+      res = await listen(listenOpts);
+      if (meter) meterPeak = meter.maxRms;
+      const meterHeardOrLocked = meter && (meter.maxRms >= 0.012 || meter.maxRms === 0);
+      const shouldRetryWithoutMeter =
+        !ctrl.aborted &&
+        !res.stoppedByUser &&
         meter &&
-        (["audio-capture", "not-allowed", "service-not-allowed"].includes(res.err) ||
-          (!res.err && !res.alts.length))
-      ) {
+        (["audio-capture", "service-not-allowed"].includes(res.err) ||
+          (res.err === "no-speech" && meterHeardOrLocked) ||
+          (!res.err && !(res.alts && res.alts.length)));
+
+      if (shouldRetryWithoutMeter) {
         meter.stop();
         meter = null;
+        ctrl.meter = null;
         state.noMeter = true;
-        if (o.onRetry) o.onRetry();
-        res = await listen({ maxMs: o.maxMs, silenceMs: o.silenceMs });
+        await sleep(180);
+        if (!ctrl.aborted) {
+          if (o.onRetry) o.onRetry(res.err || "empty");
+          res = await listen(listenOpts);
+        }
       }
     } finally {
-      if (mobileMeterTask) {
-        await mobileMeterTask;
-      }
       if (meter) {
-        await sleep(200);
+        if (!ctrl.aborted && !ctrl.stopped) await sleep(150);
+        meterPeak = meter.maxRms;
         frames = meter.stop();
       }
+      if (activeCtrl === ctrl) activeCtrl = null;
     }
+    const hadAudio = meterPeak == null ? null : meterPeak >= 0.008;
     return {
       alts: res.alts || [],
-      conf: res.conf,
+      conf: res.conf != null ? res.conf : null,
       err: res.err,
       frames,
       measureError,
+      meterPeak,
+      hadAudio,
       elapsed: (performance.now() - t0) / 1000,
       limited: state.noMeter || !frames,
     };
   }
-  function abort() {
-    Listen.abort();
+  function stop() {
+    if (activeCtrl) activeCtrl.cancel("stop");
+    else Listen.stop();
   }
-  return { capture, abort, state };
+  function abort() {
+    if (activeCtrl) activeCtrl.cancel("abort");
+    else Listen.abort();
+  }
+  function active() {
+    return !!activeCtrl || Listen.active();
+  }
+  return { capture, stop, abort, active, state, isMobile: () => mobile };
 })();

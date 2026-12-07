@@ -4,8 +4,8 @@ const PROJECT_ID = "english-5ebf8";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
-const MODEL_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const MODEL_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const ALLOWED_TOPICS = new Set([
   "I think human activities are destroying our planet!",
   "Climate change is not a serious problem.",
@@ -29,7 +29,9 @@ function jsonResponse(statusCode, body) {
 
 async function getFirebaseCerts() {
   if (certsCache && Date.now() < certsExpiresAt) return certsCache;
-  const response = await fetch(CERT_URL);
+  const response = await fetch(CERT_URL, {
+    signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
+  });
   if (!response.ok) throw new Error(`Firebase certificate lookup failed: HTTP ${response.status}`);
   const certs = await response.json();
   const maxAge =
@@ -161,6 +163,7 @@ exports.handler = async (event) => {
         "content-type": "application/json",
         "x-goog-api-key": process.env.GEMINI_API_KEY,
       },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
       body: JSON.stringify({
         systemInstruction: {
           parts: [
@@ -198,6 +201,12 @@ exports.handler = async (event) => {
     return jsonResponse(200, { reply });
   } catch (error) {
     console.error("unit5Debate failed:", error);
+    if (error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      return jsonResponse(504, {
+        code: "timeout",
+        error: "Gemini response timed out.",
+      });
+    }
     return jsonResponse(500, {
       code: "server-error",
       error: "The debate service failed unexpectedly.",

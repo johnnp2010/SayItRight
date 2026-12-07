@@ -32,22 +32,36 @@ const Talk = (() => {
   }
 
   // ---------- thu âm có xử lý lỗi ----------
-  async function doCapture(btn, o) {
+  async function doCapture(btn, o = {}) {
     if (busy) {
-      Listen.stop();
+      Rec.stop();
       return null;
     }
-    if (!window.isSecureContext || !Listen.supported()) {
+    if (!window.isSecureContext || (!o.audioOnly && !Listen.supported())) {
       toast(Listen.message(!window.isSecureContext ? "insecure" : "unsupported"));
       return null;
     }
     busy = true;
     Voice.cancel();
-    if (btn) btn.classList.add("on");
+    const isIconBtn = btn && btn.classList.contains("ib");
+    const origHtml = btn && !isIconBtn ? btn.innerHTML : null;
+    const origAria = btn ? btn.getAttribute("aria-label") : null;
+    if (btn) {
+      btn.classList.add("on");
+      btn.setAttribute("aria-pressed", "true");
+      if (isIconBtn) btn.setAttribute("aria-label", "Đang nghe – bấm để dừng");
+      else btn.textContent = "⏹ Đang nghe… (bấm dừng)";
+    }
     let cap;
     try {
       cap = await Rec.capture({
         ...o,
+        onInterim: (tx) => {
+          if (o.onInterim) o.onInterim(tx);
+          if (btn && !isIconBtn && btn.isConnected && btn.classList.contains("on")) {
+            btn.textContent = tx ? `⏹ “${tx.slice(0, 32)}${tx.length > 32 ? "…" : ""}”` : "⏹ Đang nghe… (bấm dừng)";
+          }
+        },
         onRetry: () =>
           toast(
             "Chưa nhận được giọng nói khi đang phân tích micro. Hãy đọc lại câu; app đang thử thu âm lại.",
@@ -59,14 +73,29 @@ const Talk = (() => {
       return null;
     } finally {
       busy = false;
-      if (btn) btn.classList.remove("on");
+      if (btn) {
+        btn.classList.remove("on");
+        btn.removeAttribute("aria-pressed");
+        if (origHtml != null) btn.innerHTML = origHtml;
+        if (origAria != null) btn.setAttribute("aria-label", origAria);
+        else if (isIconBtn) btn.removeAttribute("aria-label");
+      }
     }
+    if (cap.err === "aborted") return null;
     if (cap.err) {
-      toast(Listen.message(cap.err));
+      const code = cap.err === "no-speech" && cap.hadAudio === false ? "mic-silent" : cap.err;
+      toast(Listen.message(code));
       return null;
     }
+    if (o.audioOnly) {
+      if (!cap.frames || !cap.frames.length || cap.hadAudio === false) {
+        toast(Listen.message("mic-silent"));
+        return null;
+      }
+      return cap;
+    }
     if (!cap.alts.length) {
-      toast("Chưa nghe thấy giọng bạn, thử lại nhé.");
+      toast(cap.hadAudio === false ? Listen.message("mic-silent") : "Chưa nghe thấy giọng bạn, thử lại nhé.");
       return null;
     }
     return cap;
@@ -569,7 +598,7 @@ const Talk = (() => {
       inp.focus();
       return;
     }
-    const cap = await doCapture(btn);
+    const cap = await doCapture(btn, { measureAudio: ui !== 1 });
     if (!cap) return;
     inp.value = "";
     const freeUnit1 = ui === 0 && tab === "free";
@@ -586,7 +615,7 @@ const Talk = (() => {
     if (afterFn) await afterFn(text, r);
   }
   async function readFree(btn, afterFn) {
-    const cap = await doCapture(btn);
+    const cap = await doCapture(btn, { measureAudio: ui !== 1 });
     if (!cap) return;
     const text = cap.alts[0].trim().replace(/\s+/g, " ");
     const freeUnit1 = ui === 0 && tab === "free";
@@ -865,7 +894,7 @@ const Talk = (() => {
   async function sylRead(btn) {
     const w = S.w || "dictionary",
       i = Feat.ELI[w],
-      cap = await doCapture(btn, { maxMs: 9000 });
+      cap = await doCapture(btn, { maxMs: 9000, measureAudio: true });
     if (!cap) return;
     const B = baseScores(w, cap, true),
       an = B.an,
@@ -900,7 +929,7 @@ const Talk = (() => {
   }
   async function cmpRec(btn, k) {
     const w = S.w || "history",
-      cap = await doCapture(btn, { maxMs: 9000 });
+      cap = await doCapture(btn, { maxMs: 7000, measureAudio: true, audioOnly: Rec.state.noMeter });
     if (!cap) return;
     const an = cap.frames ? Ana.analyze(cap.frames) : null;
     if (!an) {
@@ -920,79 +949,96 @@ const Talk = (() => {
     }
   }
   async function speedStart(btn) {
-    if (busy) return;
+    if (busy) {
+      Rec.stop();
+      return;
+    }
+    if (S.speedAsking) return;
+    S.speedAsking = true;
     S.sq = ((S.sq == null ? -1 : S.sq) + 1) % SPEEDQ.length;
     const q = SPEEDQ[S.sq];
     $("spq").innerHTML = hl4(q);
     const tm = $("spt");
     tm.textContent = "AI đang hỏi…";
-    await sayT(q, "m", 1.15);
-    let left = 5;
-    tm.textContent = "⏱ 5";
-    const iv = setInterval(() => {
-      left--;
-      tm.textContent = left > 0 ? "⏱ " + left : "Hết giờ!";
-    }, 1000);
-    const cap = await doCapture(btn, { maxMs: 5000, silenceMs: 1500 });
-    clearInterval(iv);
-    if (!cap) {
-      tm.textContent = "";
-      return;
-    }
-    const text = cap.alts[0],
-      B = baseScores(text, cap, false),
-      an = B.an;
-    userBubble(text, B, false, cap);
-    const out = [];
-    let win = false;
-    if (an) {
-      const inTime = an.T1 <= 5.3;
-      win = inTime;
-      out.push({
-        k: inTime ? "ok" : "bad",
-        h: inTime
-          ? `Bạn trả lời xong sau ${an.T1.toFixed(1)} giây (dưới 5 giây).`
-          : `Bạn trả lời mất ${an.T1.toFixed(1)} giây. Hãy nói gọn và nhanh hơn.`,
-      });
-      out.push({
-        k: an.rate >= 4.2 ? "ok" : "n",
-        h: `Tốc độ ${an.rate.toFixed(1)} âm tiết/giây ${an.rate >= 4.2 ? "– đủ nhanh để tự nhiên nuốt âm." : "– nói nhanh hơn để dễ nuốt âm."}`,
-      });
-      const ans = elisionWords(text);
-      if (ans.length) {
-        const W = Feat.words(text),
-          prof = profileOf(
-            an,
-            W,
-            W.map((w) => {
-              const i = Feat.nrm(w.w);
-              return Feat.ELI[i] ? Feat.ELI[i].eli : w.syl;
-            }),
-          );
-        if (prof) ans.forEach((t) => out.push(elisionLine(t.w, t.info, prof[t.i].nuc)));
-      } else
+    let iv = null;
+    try {
+      const sp = await sayT(q, "m", 1.15);
+      if (sp === "cancel") {
+        tm.textContent = "";
+        return;
+      }
+      let left = 5;
+      tm.textContent = "⏱ 5";
+      iv = setInterval(() => {
+        left--;
+        tm.textContent = left > 0 ? "⏱ " + left : "Hết giờ!";
+      }, 1000);
+      S.speedAsking = false;
+      const cap = await doCapture(btn, { maxMs: 5000, silenceMs: 1500, measureAudio: true });
+      clearInterval(iv);
+      iv = null;
+      if (!cap) {
+        tm.textContent = "";
+        return;
+      }
+      const text = cap.alts[0],
+        B = baseScores(text, cap, false),
+        an = B.an;
+      userBubble(text, B, false, cap);
+      const out = [];
+      let win = false;
+      if (an) {
+        const inTime = an.T1 <= 5.3;
+        win = inTime;
         out.push({
-          k: "n",
-          h: "Hãy dùng thêm từ như history, different, dictionary trong câu trả lời để AI chấm nuốt âm.",
+          k: inTime ? "ok" : "bad",
+          h: inTime
+            ? `Bạn trả lời xong sau ${an.T1.toFixed(1)} giây (dưới 5 giây).`
+            : `Bạn trả lời mất ${an.T1.toFixed(1)} giây. Hãy nói gọn và nhanh hơn.`,
         });
-    } else
-      out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa chấm được thời gian và tốc độ." });
-    if (win) {
-      store.talk.speed = (store.talk.speed || 0) + 1;
-      const w = $("spwin");
-      if (w) w.textContent = store.talk.speed;
+        out.push({
+          k: an.rate >= 4.2 ? "ok" : "n",
+          h: `Tốc độ ${an.rate.toFixed(1)} âm tiết/giây ${an.rate >= 4.2 ? "– đủ nhanh để tự nhiên nuốt âm." : "– nói nhanh hơn để dễ nuốt âm."}`,
+        });
+        const ans = elisionWords(text);
+        if (ans.length) {
+          const W = Feat.words(text),
+            prof = profileOf(
+              an,
+              W,
+              W.map((w) => {
+                const i = Feat.nrm(w.w);
+                return Feat.ELI[i] ? Feat.ELI[i].eli : w.syl;
+              }),
+            );
+          if (prof) ans.forEach((t) => out.push(elisionLine(t.w, t.info, prof[t.i].nuc)));
+        } else
+          out.push({
+            k: "n",
+            h: "Hãy dùng thêm từ như history, different, dictionary trong câu trả lời để AI chấm nuốt âm.",
+          });
+      } else
+        out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa chấm được thời gian và tốc độ." });
+      if (win) {
+        store.talk.speed = (store.talk.speed || 0) + 1;
+        const w = $("spwin");
+        if (w) w.textContent = store.talk.speed;
+      }
+      const sc = win ? 90 : 60;
+      logAct("talk", `${LESSONS[ui].unit} · Speed Challenge: ${win ? "thắng" : "chưa thắng"}`, sc);
+      record(Math.round((cap.conf || 0.7) * 100), [], []);
+      save();
+      bubble(
+        "ai",
+        `<div class="aih">${ring(sc)}<div><b>${win ? "⚡ Speed Challenge: thành công!" : "Chưa kịp 5 giây, thử câu tiếp nhé"}</b></div></div>` +
+          items(out),
+      );
+      tm.textContent = "";
+      if (win) confetti();
+    } finally {
+      S.speedAsking = false;
+      if (iv) clearInterval(iv);
     }
-    const sc = win ? 90 : 60;
-    logAct("talk", `${LESSONS[ui].unit} · Speed Challenge: ${win ? "thắng" : "chưa thắng"}`, sc);
-    record(Math.round((cap.conf || 0.7) * 100), [], []);
-    save();
-    bubble(
-      "ai",
-      `<div class="aih">${ring(sc)}<div><b>${win ? "⚡ Speed Challenge: thành công!" : "Chưa kịp 5 giây, thử câu tiếp nhé"}</b></div></div>` +
-        items(out),
-    );
-    tm.textContent = "";
-    if (win) confetti();
   }
 
   // ---------- Unit 5 ----------
@@ -1073,7 +1119,7 @@ const Talk = (() => {
       toast("Hãy nhập một câu tiếng Anh.");
       return;
     }
-    const cap = await doCapture(btn);
+    const cap = await doCapture(btn, { measureAudio: true });
     if (!cap) return;
     await handleMessage(text, cap, true);
   }
@@ -1082,6 +1128,7 @@ const Talk = (() => {
       toast("Gemini đang phản hồi, chờ một chút nhé.");
       return;
     }
+    Rec.abort();
     S.dq = S.dq == null ? 0 : (S.dq + 1) % DEBATE.length;
     S.history = [{ role: "model", text: DEBATE[S.dq] }];
     $("tkbody").innerHTML = t5Html();
@@ -1092,6 +1139,10 @@ const Talk = (() => {
     await sayT(DEBATE[S.dq], "m");
   }
   async function dbRead(btn) {
+    if (busy) {
+      Rec.stop();
+      return;
+    }
     if (S.replying) {
       toast("Gemini đang phản hồi, chờ một chút nhé.");
       return;
@@ -1100,11 +1151,11 @@ const Talk = (() => {
       toast("Hãy bấm Bắt đầu để AI nêu ý kiến trước.");
       return;
     }
+    const cap = await doCapture(btn, { measureAudio: true });
+    if (!cap) return;
     S.replying = true;
     let pending = null;
     try {
-      const cap = await doCapture(btn);
-      if (!cap) return;
       const text = cap.alts[0].trim().replace(/\s+/g, " ");
       pending = bubble(
         "ai",
@@ -1144,8 +1195,12 @@ const Talk = (() => {
               : code === "gemini-api-error"
                 ? "Gemini API từ chối yêu cầu. Kiểm tra key, quyền Gemini API và Netlify Function logs."
                 : code === "function-not-found"
-                  ? "Netlify Function chưa được deploy. Hãy deploy site bằng Netlify CLI."
-                  : "Gemini lỗi (" + code + "). Kiểm tra Netlify Function logs.";
+                  ? "Netlify Function chưa được deploy. Hãy deploy site bằng Netlify CLI hoặc kết nối Git."
+                  : code === "timeout"
+                    ? "Gemini phản hồi quá lâu. Hãy kiểm tra mạng và thử lại."
+                    : code === "network"
+                      ? "Không kết nối được máy chủ. Hãy kiểm tra mạng Internet trên điện thoại rồi thử lại."
+                      : "Gemini lỗi (" + code + "). Kiểm tra Netlify Function logs.";
       if (pending) pending.innerHTML = `⚠️ ${esc(message)}`;
       else toast(message);
     } finally {
@@ -1165,8 +1220,12 @@ const Talk = (() => {
       out.innerHTML = `<p class="hint">Máy nghe được “${esc(cap.alts[0])}” (điểm đọc ${B.sc}) nhưng chưa phân tích được trọng âm.</p>`;
       return;
     }
-    const prof = profileOf(B.an, W),
-      r = Feat.stressReport(prof);
+    const prof = profileOf(B.an, W);
+    const r = prof ? Feat.stressReport(prof) : null;
+    if (!prof || !r) {
+      out.innerHTML = `<p class="hint">Máy nghe được “${esc(cap.alts[0])}” (điểm đọc ${B.sc}) nhưng âm thanh quá ngắn để kiểm chứng trọng âm.</p>`;
+      return;
+    }
     const mk = new Set(marked.map((w) => Feat.nrm(w)));
     let agree = 0;
     const chips = prof
@@ -1253,18 +1312,22 @@ const Talk = (() => {
     }
   }
   function render(u) {
+    Rec.abort();
+    Listen.abort();
     ui = u;
     const C = CFG[u];
     S = { role: "B", pair: 0, sit: 0, turn: 0, w: "dictionary" };
     tab = C.tabs[0][0];
-    root().innerHTML = `<div class="phead"><span class="pill">Nói tự do</span><span class="ptitle">${esc(C.title)}</span></div><p class="hint">${esc(C.desc)}</p>
-  ${C.tabs.length > 1 ? `<div class="subtabs">${C.tabs.map((t) => `<button data-a="tab" data-t="${t[0]}" aria-pressed="${t[0] === tab}">${t[1]}</button>`).join("")}</div>` : ""}
-  <div id="tkbody"></div><div class="chat" id="chat"></div>
-  <div class="composer"><input id="tkin" maxlength="200" placeholder="Nhắn một câu bất kỳ bằng tiếng Anh…" autocomplete="off"><div class="tkrow"><button class="go" data-a="tkread">🎤 Đọc câu vừa nhắn</button><button class="sec" data-a="tkfree">🎤 Nói tự do</button></div></div>`;
+    root().innerHTML = `<div class="talk-head"><div class="phead"><span class="pill">Nói tự do</span><span class="ptitle">${esc(C.title)}</span></div>${C.tabs.length > 1 ? `<div class="subtabs talk-tabs">${C.tabs.map((t) => `<button type="button" data-a="tab" data-t="${t[0]}" aria-pressed="${t[0] === tab}">${t[1]}</button>`).join("")}</div>` : ""}</div>
+  <div class="talk-grid"><div class="talk-left"><p class="hint talk-desc">${esc(C.desc)}</p><div id="tkbody"></div></div>
+  <div class="talk-right"><div class="chat" id="chat"></div>
+  <div class="composer"><input id="tkin" name="talk-input" maxlength="200" placeholder="Nhắn một câu bất kỳ bằng tiếng Anh…" autocomplete="off"><div class="tkrow"><button type="button" class="go" data-a="tkread">🎤 Đọc câu vừa nhắn</button><button type="button" class="sec" data-a="tkfree">🎤 Nói tự do</button></div></div></div></div>`;
     renderBody();
     if (ui === 2) tourSay();
   }
   function setTab(t) {
+    Rec.abort();
+    Listen.abort();
     tab = t;
     Voice.cancel();
     root()
@@ -1306,7 +1369,7 @@ const Talk = (() => {
     }
     if (a === "rpreset") return rpStart();
     if (a === "rpread") {
-      const cap = await doCapture(b);
+      const cap = await doCapture(b, { measureAudio: ui === 0 });
       if (!cap) return;
       const r = await handleMessage(S.expect, cap, true);
       return rpAfter(S.expect, r);
@@ -1322,7 +1385,7 @@ const Talk = (() => {
     }
     if (a === "skplay") return skPlay(b.closest(".skrow"));
     if (a === "ctxread") {
-      const cap = await doCapture(b);
+      const cap = await doCapture(b, { measureAudio: true });
       if (!cap) return;
       return handleMessage(b.dataset.t, cap, true);
     }

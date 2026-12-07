@@ -170,6 +170,11 @@ select {
   font: inherit;
 }
 
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 select {
   appearance: none;
   -webkit-appearance: none;
@@ -482,6 +487,20 @@ button.go:disabled,
 button.sec:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+button.sec[aria-pressed="true"] {
+  background: var(--acc-soft);
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+button.go.on,
+button.sec.on {
+  background: var(--rec-grad);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: var(--rec-shadow);
 }
 
 .hint {
@@ -883,6 +902,7 @@ button.mic.rec {
 }
 
 .vbox {
+  position: relative;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -1323,6 +1343,43 @@ button.mic.rec {
 }
 
 /* === 7. Pronunciation & Free Talk === */
+.pron-head,
+.talk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  padding-right: 32px;
+}
+
+.pron-head > *,
+.talk-head > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pron-head .phead,
+.talk-head .phead {
+  margin: 0;
+}
+
+.pron-tabs,
+.talk-tabs {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+}
+
+.pron-pane > .ex {
+  margin: 0 0 10px;
+}
+
+.talk-desc {
+  margin: 0 0 10px;
+}
+
 .phead {
   margin: 4px 0 10px;
   line-height: 1.3;
@@ -1759,10 +1816,11 @@ button.mic.rec {
 }
 
 .composer {
-  position: sticky;
-  bottom: 72px;
+  position: relative;
+  margin-top: 14px;
   background: var(--bg);
-  padding: 8px 0 4px;
+  border-top: 1px solid var(--line);
+  padding: 10px 0 4px;
 }
 
 .composer input,
@@ -2388,6 +2446,58 @@ button.mic.rec {
 }
 
 /* === 11. Responsive Mobile nhỏ & Desktop / Laptop rộng === */
+@media (max-width: 1059px) {
+  .pron-layout {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pron-aside {
+    display: contents;
+  }
+
+  .pron-aside .rem {
+    order: 1;
+  }
+
+  .pron-main {
+    order: 2;
+  }
+
+  .pron-aside .pron-note {
+    order: 3;
+    margin-top: 10px;
+  }
+}
+
+@media (max-width: 859px) {
+  main {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Tránh iOS Safari tự phóng to màn hình khi chạm vào ô nhập hoặc select */
+  input,
+  select,
+  .pat select,
+  .ctrl select,
+  .vbox select {
+    font-size: 16px;
+  }
+
+  .pron-head .ptitle,
+  .talk-head .ptitle {
+    font-size: 17px;
+  }
+}
+
+@media (min-width: 680px) and (max-width: 859px) {
+  main {
+    max-width: 720px;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
 @media (max-width: 560px) {
   .unit-hero {
     flex-direction: column;
@@ -2418,6 +2528,69 @@ button.mic.rec {
 
   .ws .cell {
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 420px) {
+  #mas {
+    width: 38px;
+    height: 38px;
+  }
+
+  header h1 {
+    font-size: 17px;
+  }
+
+  .sub {
+    font-size: 12px;
+  }
+
+  .seg2 button {
+    font-size: 12.5px;
+    padding: 8px 4px;
+  }
+
+  .ws .cell {
+    padding: 8px 6px;
+    gap: 5px;
+  }
+
+  .cmpg {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Điện thoại xoay ngang màn hình thấp: thu gọn dock đáy để tăng diện tích học */
+@media (max-width: 859px) and (max-height: 460px) {
+  main {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .tabs {
+    padding: 4px 10px calc(5px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .tabs button {
+    flex-direction: row;
+    gap: 6px;
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+
+  .toast {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 860px) and (max-width: 1239px) {
+  :root {
+    --sidebar-w: 204px;
   }
 }
 
@@ -2524,10 +2697,6 @@ button.mic.rec {
     margin-bottom: 0;
   }
 
-  .composer {
-    bottom: 12px;
-  }
-
   .toast {
     left: calc(var(--sidebar-w) + 24px);
     right: 24px;
@@ -2535,40 +2704,154 @@ button.mic.rec {
   }
 }
 
-/* === 12. Không gian làm việc 2 cột trên Laptop (>= 1060px) === */
+/* === 12. Không gian làm việc cố định màn hình trên Laptop (>= 1060px) === */
+@media (min-width: 1060px) and (min-height: 540px) {
+  /* Khóa khung màn hình cho Tab 1 (Luyện nói) & Tab 2 (Lớp 11) để tránh cuộn trang */
+  body:has(#v1:not([hidden]), #v3:not([hidden])) {
+    overflow: hidden;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) {
+    height: 100dvh;
+    max-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px 26px 14px;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) > header {
+    flex: none;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) #mas {
+    width: 36px;
+    height: 36px;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) header h1 {
+    font-size: 17px;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) .sub {
+    font-size: 12.5px;
+    margin-top: 1px;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) .umenu {
+    top: 58px;
+  }
+
+  main:has(#v1:not([hidden]), #v3:not([hidden])) .warn {
+    flex: none;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+  }
+}
+
 @media (min-width: 1060px) {
-  /* Tab 1: Luyện nói – 2 cột: Thẻ luyện đọc chính + Cột mục tiêu & kết quả */
+
+  /* Tab 1: Luyện nói – 2 cột cố định, không cần cuộn chuột */
   #v1:not([hidden]) {
+    flex: 1;
+    min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) 350px;
+    grid-template-columns: minmax(0, 1.55fr) 340px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       "levels levels"
       "card goal"
       "card result"
       "nav result";
-    gap: 16px 24px;
-    align-items: start;
+    gap: 10px 20px;
+    align-items: stretch;
   }
 
   #v1 > .levels {
     grid-area: levels;
-    margin-bottom: 2px;
+    margin: 0;
+    padding: 0;
+  }
+
+  #v1 > .levels button {
+    padding: 6px 13px;
+    font-size: 13px;
   }
 
   #v1 > .practice-card {
     grid-area: card;
-    padding: 34px 32px 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 18px 26px 16px;
     margin-bottom: 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  #v1 .cnt {
+    align-self: flex-start;
+    margin-bottom: 8px;
+  }
+
+  #v1 .sent {
+    font-size: clamp(22px, 2.3vw, 28px);
+    line-height: 1.32;
+    margin-bottom: 6px;
+  }
+
+  #v1 .vi {
+    font-size: 14.5px;
+    margin-bottom: 10px;
+  }
+
+  #v1 .tip {
+    padding: 9px 13px;
+    margin-bottom: 12px;
+    font-size: 13.5px;
+  }
+
+  #v1 .micwrap {
+    margin: 12px 0 0;
+  }
+
+  #v1 button.mic {
+    width: 72px;
+    height: 72px;
+  }
+
+  #v1 .ico-mic {
+    width: 28px;
+    height: 28px;
+  }
+
+  #v1 .wave {
+    height: 20px;
+    margin-top: 6px;
+  }
+
+  #v1 .mlabel {
+    margin-top: 8px;
+    font-size: 13.5px;
   }
 
   #v1 > .goalrow {
     grid-area: goal;
     margin-bottom: 0;
+    padding: 11px 14px;
+    gap: 6px;
   }
 
   #v1 > .result-panel {
     grid-area: result;
     margin-bottom: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px;
+    scrollbar-width: thin;
   }
 
   #v1 > .result-panel:has(#result:empty) {
@@ -2578,12 +2861,12 @@ button.mic.rec {
   #v1 #result:empty::before {
     content: "Bấm micro bên trái và đọc to câu mẫu. Điểm số, vòng đánh giá và nhận xét từng từ sẽ hiển thị ngay tại đây.";
     display: block;
-    padding: 18px 16px;
+    padding: 16px 14px;
     border-radius: 14px;
     background: var(--surface);
     color: var(--mute);
     font-size: 13.5px;
-    line-height: 1.6;
+    line-height: 1.55;
   }
 
   #v1 > .nav {
@@ -2591,21 +2874,36 @@ button.mic.rec {
     margin-bottom: 0;
   }
 
-  /* Tab 2: Lớp 11 – Thanh Unit + chế độ trên 1 hàng, nội dung hội thoại chia 2 cột */
+  /* Tab 2: Lớp 11 – Thanh công cụ gọn + không gian học cố định trong 1 màn hình */
   #v3:not([hidden]) {
+    flex: 1;
+    min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
     align-items: center;
-    gap: 14px 20px;
+    gap: 8px 14px;
   }
 
   #v3 > #units {
     margin: 0;
+    padding: 0;
+  }
+
+  #v3 > #units button {
+    padding: 6px 12px;
+    font-size: 13px;
   }
 
   #v3 > .seg2 {
     margin: 0;
-    min-width: 380px;
+    min-width: 318px;
+    padding: 3px 32px 3px 3px;
+  }
+
+  #v3 > .seg2 button {
+    padding: 6px 8px;
+    font-size: 13px;
   }
 
   #v3 > .vbox,
@@ -2615,23 +2913,62 @@ button.mic.rec {
     grid-column: 1 / -1;
   }
 
-  #v3 > .vbox {
-    margin-bottom: 2px;
+  #v3 > #dlgwrap,
+  #v3 > #pron,
+  #v3 > #talk {
+    min-height: 0;
+    height: 100%;
+    align-self: stretch;
   }
 
+  /* Hộp Giọng đọc dạng popover nổi: mở ra không đẩy giao diện học xuống dưới */
+  #v3 > .vbox {
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    z-index: 15;
+  }
+
+  #v3 > .vbox > summary {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #v3 > .vbox[open] > .vbox-body {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: min(360px, 90vw);
+    max-height: 68vh;
+    overflow-y: auto;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    padding: 12px 14px;
+    box-shadow: var(--shadow-float);
+    z-index: 25;
+  }
+
+  /* Hội thoại (Shadowing): Cột trái cố định + khung câu thoại gọn cuộn độc lập */
   #dlgwrap:not([hidden]) {
     display: grid;
-    grid-template-columns: 356px minmax(0, 1fr);
-    gap: 24px;
-    align-items: start;
+    grid-template-columns: 306px minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+    height: 100%;
+    min-height: 0;
   }
 
   .dlg-rail {
-    position: sticky;
-    top: 20px;
+    position: static;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
 
   .dlg-rail .unit-hero {
@@ -2641,11 +2978,12 @@ button.mic.rec {
     margin: 0;
     overflow: hidden;
     gap: 0;
+    flex: none;
   }
 
   .dlg-rail .unit-hero .pic {
     width: 100%;
-    height: 176px;
+    height: 104px;
     max-height: none;
     border-radius: 0;
     border: 0;
@@ -2653,46 +2991,143 @@ button.mic.rec {
   }
 
   .dlg-rail .unit-hero .unit-meta {
-    padding: 18px 20px 20px;
+    padding: 11px 14px 12px;
+  }
+
+  .dlg-rail .unit-hero .ltitle {
+    font-size: 17.5px;
+    margin-bottom: 4px;
+  }
+
+  .dlg-rail .unit-hero .task {
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+
+  .dlg-rail .unit-hero .cst {
+    font-size: 11.5px;
+    padding: 3px 9px;
   }
 
   .dlg-rail .ctrl-card {
     margin: 0;
-    padding: 16px 18px;
+    padding: 12px 14px;
+    flex: none;
+  }
+
+  .dlg-rail .ctrl {
+    gap: 8px;
+  }
+
+  .dlg-rail .ctrl-actions button {
+    padding: 8px 10px;
+    font-size: 13px;
   }
 
   .dlg-rail .ctrl-filters {
     grid-template-columns: 1fr 1fr;
+    gap: 6px;
   }
 
   .dlg-rail .ctrl-filters #role {
     grid-column: 1 / -1;
   }
 
+  .dlg-rail .ctrl select {
+    padding: 7px 28px 7px 10px;
+    font-size: 12.5px;
+  }
+
   .dlg-stage {
     min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .dlg-stage .sbar {
+    position: static;
+    flex: none;
+    margin-bottom: 0;
+  }
+
+  .dlg-stage .smsg {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .dlg-stage .sctl {
+    margin-top: 6px;
+    padding: 6px 8px;
   }
 
   .dlg-stage .dlg {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin-bottom: 0;
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: var(--radius-card);
-    padding: 20px;
+    padding: 12px 14px;
     box-shadow: var(--shadow-card);
+    scrollbar-width: thin;
   }
 
-  /* Bong bóng thoại so le trái / phải tự nhiên trên màn hình rộng */
+  .dlg-stage #sumry:empty {
+    display: none;
+  }
+
+  .dlg-stage #sumry {
+    flex: none;
+    max-height: 140px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .dlg-stage #sumry .card {
+    margin-bottom: 0;
+    padding: 12px 14px;
+  }
+
+  /* Bong bóng thoại gọn hơn để hiển thị nhiều câu cùng lúc, giảm cuộn */
   .dlg-stage #lines {
-    gap: 12px;
+    gap: 7px;
   }
 
   .dlg-stage .ln:not(.dots) {
     width: fit-content;
-    min-width: min(360px, 100%);
-    max-width: 84%;
+    min-width: min(320px, 100%);
+    max-width: 86%;
+    padding: 8px 12px;
+    border-radius: 14px;
     background: var(--surface);
     border: 1px solid var(--line);
     box-shadow: none;
+  }
+
+  .dlg-stage .ln-head {
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .dlg-stage .ln-ava {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .dlg-stage .tx {
+    font-size: 14.5px;
+    line-height: 1.45;
+    padding-left: 28px;
+  }
+
+  .dlg-stage .ib {
+    width: 28px;
+    height: 28px;
   }
 
   .dlg-stage .ln.ln-role-1 {
@@ -2715,6 +3150,206 @@ button.mic.rec {
     background: color-mix(in srgb, var(--bad) 10%, var(--card));
   }
 
+  /* Pronunciation: Tách từng bài tập + cột Remember! cố định bên trái */
+  #pron:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+
+  #pron .pron-head {
+    flex: none;
+    margin-bottom: 8px;
+    padding-right: 30px;
+  }
+
+  #pron .ptitle {
+    font-size: 16.5px;
+  }
+
+  #pron .pron-tabs button {
+    padding: 5px 11px;
+    font-size: 12.5px;
+  }
+
+  #pron .pron-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  #pron .pron-layout.has-aside {
+    grid-template-columns: 306px minmax(0, 1fr);
+  }
+
+  #pron .pron-aside {
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    scrollbar-width: thin;
+  }
+
+  #pron .pron-aside .rem {
+    margin: 0;
+    padding: 12px 14px;
+  }
+
+  #pron .pron-aside .rem h4 {
+    font-size: 14.5px;
+    margin-bottom: 4px;
+  }
+
+  #pron .pron-aside .rem li,
+  #pron .pron-aside .rem p {
+    font-size: 13px;
+    line-height: 1.48;
+    margin: 4px 0;
+  }
+
+  #pron .pron-aside .pron-note {
+    margin: 0;
+    font-size: 12.5px;
+    padding: 10px 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  #pron .pron-main {
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 14px 18px;
+    box-shadow: var(--shadow-card);
+    scrollbar-width: thin;
+  }
+
+  #pron .pron-pane > .ex {
+    font-size: 14.5px;
+    margin: 0 0 10px;
+  }
+
+  #pron .pit,
+  #pron .cell {
+    padding: 7px 6px;
+  }
+
+  #pron .ct,
+  #pron .tx2 {
+    font-size: 14.5px;
+    line-height: 1.45;
+  }
+
+  #pron .tkcard {
+    margin: 0;
+    padding: 12px 14px;
+    box-shadow: none;
+  }
+
+  /* Nói tự do: Chia 2 cột cố định (Đề bài bên trái – Hội thoại & nhập câu bên phải) */
+  #talk:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+
+  #talk .talk-head {
+    flex: none;
+    margin-bottom: 8px;
+    padding-right: 30px;
+  }
+
+  #talk .ptitle {
+    font-size: 16.5px;
+  }
+
+  #talk .talk-tabs button {
+    padding: 5px 11px;
+    font-size: 12.5px;
+  }
+
+  #talk .talk-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.08fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  #talk .talk-left {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-right: 2px;
+  }
+
+  #talk .talk-desc {
+    font-size: 13px;
+    margin: 0 0 8px;
+  }
+
+  #talk .talk-left .tkcard {
+    margin: 0 0 8px;
+    padding: 13px 14px;
+  }
+
+  #talk .talk-right {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 12px 14px;
+    box-shadow: var(--shadow-card);
+  }
+
+  #talk .talk-right .chat {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 0 8px;
+    padding-right: 4px;
+    scrollbar-width: thin;
+  }
+
+  #talk .talk-right #chat:empty::before {
+    content: "Hội thoại và nhận xét chi tiết của AI sẽ hiển thị ngay tại đây. Chọn gợi ý bên trái hoặc nhập/nói câu tiếng Anh bên dưới.";
+    display: block;
+    padding: 16px 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--mute);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+
+  #talk .talk-right .composer {
+    flex: none;
+    margin-top: 0;
+    padding: 8px 0 0;
+    background: transparent;
+  }
+
+  #talk .talk-right .composer input {
+    margin: 0 0 8px;
+    padding: 9px 12px;
+  }
+
+  #talk .talk-right .composer .tkrow {
+    margin: 0;
+  }
+
   /* Tab 3: Bài test – căn giữa gọn, kết quả 6 tiêu chí chia 2 cột */
   #v4 #tbox {
     display: grid;
@@ -2723,12 +3358,56 @@ button.mic.rec {
     align-items: start;
   }
 
-  #v4 #tbox > .card {
+  #v4 #tbox > .card,
+  #v4 #tbox > .nav,
+  #v4 #tbox > .smsg,
+  #v4 #tbox > .hint,
+  #v4 #tbox > .row {
     grid-column: 1 / -1;
     margin-bottom: 0;
   }
 
   #v4 #tbox > .crit {
     margin-bottom: 0;
+  }
+}
+
+/* Laptop gọn (1060px – 1239px): cân đối lại cột phụ để vùng học chính rộng rãi hơn */
+@media (min-width: 1060px) and (max-width: 1239px) {
+  #v1:not([hidden]) {
+    grid-template-columns: minmax(0, 1.55fr) 292px;
+    gap: 10px 16px;
+  }
+
+  #dlgwrap:not([hidden]) {
+    grid-template-columns: 272px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  #pron .pron-layout.has-aside {
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  #talk .talk-grid {
+    grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.1fr);
+    gap: 14px;
+  }
+}
+
+/* Màn hình laptop chuẩn & rộng (>= 1240px): gom Unit + Chế độ + Giọng đọc lên đúng 1 hàng */
+@media (min-width: 1240px) {
+  #v3:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  #v3 > .vbox {
+    grid-column: auto;
+    max-width: 224px;
+  }
+
+  #v3 > .vbox > summary {
+    max-width: 196px;
   }
 }

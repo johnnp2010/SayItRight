@@ -4,11 +4,39 @@ const Voice = (() => {
     token = 0,
     prefs = { m: "", f: "" },
     onError = () => {};
+  const isIOS =
+    /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   // --- clip thu âm cắt từ sách ---
   const clipCache = new Set();
   let player = null,
     playRes = null,
     lastClipError = "";
+  function ensurePlayer() {
+    if (!player) {
+      player = new Audio();
+      player.preload = "auto";
+      player.playsInline = true;
+      player.setAttribute("playsinline", "");
+      player.setAttribute("webkit-playsinline", "");
+    }
+    return player;
+  }
+  function unlock() {
+    ensurePlayer();
+    try {
+      if (window.speechSynthesis && speechSynthesis.paused) speechSynthesis.resume();
+    } catch (e) {}
+  }
+  if (typeof document !== "undefined") {
+    const onFirstTap = () => {
+      unlock();
+      document.removeEventListener("touchstart", onFirstTap);
+      document.removeEventListener("pointerdown", onFirstTap);
+    };
+    document.addEventListener("touchstart", onFirstTap, { passive: true });
+    document.addEventListener("pointerdown", onFirstTap, { passive: true });
+  }
   async function clipURL(src) {
     if (clipCache.has(src)) return src;
     let r;
@@ -74,12 +102,7 @@ const Voice = (() => {
     } catch (e) {}
     stopClip();
     lastClipError = "";
-    if (!player) {
-      player = new Audio();
-      player.preload = "auto";
-      player.playsInline = true;
-      player.setAttribute("playsinline", "");
-    }
+    ensurePlayer();
     return new Promise((res) => {
       let settled = false;
       const finish = (status, error) => {
@@ -98,6 +121,7 @@ const Voice = (() => {
       };
       const ended = () => finish(my === token ? "ok" : "cancel");
       const failed = () => {
+        if (my !== token) return finish("cancel");
         const code = player.error && player.error.code;
         finish(
           "error",
@@ -122,6 +146,10 @@ const Voice = (() => {
         const p = player.play();
         if (p && p.catch)
           p.catch((e) => {
+            if (e && e.name === "AbortError") {
+              finish("cancel");
+              return;
+            }
             const message =
               e && e.name === "NotAllowedError"
                 ? "trình duyệt chặn phát âm thanh; hãy chạm lại nút nghe và kiểm tra chế độ im lặng/âm lượng"
@@ -277,9 +305,16 @@ const Voice = (() => {
       return "error";
     }
     const my = ++token;
+    let didCancel = false;
     try {
-      speechSynthesis.cancel();
+      if (speechSynthesis.speaking || speechSynthesis.pending) {
+        speechSynthesis.cancel();
+        didCancel = true;
+      }
+      if (speechSynthesis.paused) speechSynthesis.resume();
     } catch (e) {}
+    if (didCancel && isIOS) await sleep(60);
+    if (my !== token) return "cancel";
     refresh();
     const g = o.gender || "f",
       v = pick(g),
@@ -318,6 +353,7 @@ const Voice = (() => {
     checkClip,
     clipError: () => lastClipError,
     cancel,
+    unlock,
     ready,
     options,
     current,
