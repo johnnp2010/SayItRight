@@ -2347,12 +2347,20 @@ button.mic.rec {
   color: #ffffff;
   display: grid;
   place-items: center;
+  overflow: hidden;
   box-shadow: var(--mic-shadow);
 }
 
 .login-emblem svg {
   width: 28px;
   height: 28px;
+}
+
+.login-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .lcard h1 {
@@ -2624,6 +2632,7 @@ button.mic.rec {
     color: #ffffff;
     display: grid;
     place-items: center;
+    overflow: hidden;
     box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.45);
     flex: none;
   }
@@ -2631,6 +2640,13 @@ button.mic.rec {
   .brand-mark svg {
     width: 20px;
     height: 20px;
+  }
+
+  .brand-mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
 
   .nav-brand strong {
