@@ -8,6 +8,7 @@ const Voice = (() => {
     /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const isMobile = /Android/i.test(navigator.userAgent || "") || isIOS;
+  const brokenVoices = new Set();
   let currentUtterance = null;
   // --- clip thu âm cắt từ sách ---
   const clipCache = new Set();
@@ -237,14 +238,14 @@ const Voice = (() => {
   }
   const english = () => voices.filter((v) => /^en[-_]/i.test(v.lang || ""));
   function pickLocal(g) {
-    const en = english().filter((v) => v.localService);
+    const en = english().filter((v) => v.localService && !brokenVoices.has(v.voiceURI));
     if (!en.length) return null;
     const sorted = en.slice().sort((a, b) => quality(b) - quality(a));
     const same = sorted.filter((v) => genderOf(v) === g);
     return same[0] || sorted[0];
   }
   function pick(g) {
-    const en = english();
+    const en = english().filter((v) => !brokenVoices.has(v.voiceURI));
     if (!en.length) return null;
     if (prefs[g]) {
       const v = en.find((x) => x.voiceURI === prefs[g]);
@@ -273,12 +274,17 @@ const Voice = (() => {
   function one(text, v, rate, pitch, my, isFallback) {
     return new Promise((res) => {
       let done = false,
+        started = false,
         tm = null,
+        startWatch = null,
+        resumeKick = null,
         keepAlive = null;
       const fin = (r) => {
         if (done) return;
         done = true;
         clearTimeout(tm);
+        clearTimeout(startWatch);
+        clearTimeout(resumeKick);
         clearInterval(keepAlive);
         if (currentUtterance === u) currentUtterance = null;
         res(r);
@@ -292,16 +298,32 @@ const Voice = (() => {
       u.rate = rate;
       u.pitch = pitch;
       u.volume = 1;
+      u.onstart = () => {
+        started = true;
+        clearTimeout(startWatch);
+      };
       u.onend = () => fin(my === token ? "ok" : "cancel");
       u.onerror = (e) => {
         if (e.error === "canceled" || e.error === "interrupted") fin("cancel");
         else if (v && !isFallback && my === token) {
+          if (v.voiceURI) brokenVoices.add(v.voiceURI);
           fin("retry");
         } else {
           onError(e.error);
           fin("error");
         }
       };
+      // Nếu giọng chọn (đặc biệt là giọng online) treo không bắt đầu đọc trong 1.8s -> chuyển sang giọng cục bộ ngay
+      if (v && !isFallback) {
+        startWatch = setTimeout(() => {
+          if (done || started || my !== token) return;
+          if (v.voiceURI) brokenVoices.add(v.voiceURI);
+          try {
+            speechSynthesis.cancel();
+          } catch (e) {}
+          fin("retry");
+        }, 1800);
+      }
       tm = setTimeout(
         () => {
           if (my !== token) {
@@ -312,6 +334,7 @@ const Voice = (() => {
             speechSynthesis.cancel();
           } catch (e) {}
           if (v && !isFallback) {
+            if (v.voiceURI) brokenVoices.add(v.voiceURI);
             fin("retry");
             return;
           }
@@ -320,13 +343,16 @@ const Voice = (() => {
         },
         Math.max(4500, (text.length * 140) / rate + 3200),
       );
-      if (isMobile) {
-        keepAlive = setInterval(() => {
-          try {
-            if (speechSynthesis.paused) speechSynthesis.resume();
-          } catch (e) {}
-        }, 2500);
-      }
+      resumeKick = setTimeout(() => {
+        try {
+          if (!done && speechSynthesis.paused) speechSynthesis.resume();
+        } catch (e) {}
+      }, 100);
+      keepAlive = setInterval(() => {
+        try {
+          if (speechSynthesis.paused) speechSynthesis.resume();
+        } catch (e) {}
+      }, 2500);
       try {
         if (speechSynthesis.paused) speechSynthesis.resume();
         speechSynthesis.speak(u);
@@ -352,16 +378,13 @@ const Voice = (() => {
       }
       if (speechSynthesis.paused) speechSynthesis.resume();
     } catch (e) {}
-    if (didCancel && isIOS) await sleep(50);
+    // Chờ ngắn sau cancel() để Chrome/Safari không tự hủy câu đọc kế tiếp trong cùng tick
+    if (didCancel) await sleep(isIOS ? 70 : 40);
     if (my !== token) return "cancel";
     refresh();
-    if (!voices.length) {
-      await ready();
-      if (my !== token) return "cancel";
-    }
     const g = o.gender || "f",
       v = pick(g),
-      localFallback = isMobile ? pickLocal(g) : null,
+      localFallback = pickLocal(g),
       same = pick("m") === pick("f");
     const pitch = o.pitch || (same ? (g === "m" ? 0.9 : 1.08) : 1),
       rate = o.rate || 0.95;
@@ -369,6 +392,9 @@ const Voice = (() => {
     for (let k = 0; k < parts.length; k++) {
       let r = await one(parts[k], v, rate, pitch, my, false);
       if (r === "retry" && my === token) {
+        // Đợi Chromium/Safari hoàn tất cancel() bất đồng bộ rồi mới gọi giọng dự phòng
+        await sleep(80);
+        if (my !== token) return "cancel";
         const fbVoice = localFallback && localFallback !== v ? localFallback : null;
         r = await one(parts[k], fbVoice, rate, pitch, my, true);
       }

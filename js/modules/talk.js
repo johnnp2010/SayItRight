@@ -1047,7 +1047,7 @@ const Talk = (() => {
       });
       S.history = S.history || [];
       S.history.push({ role: "user", text }, { role: "model", text: reply });
-      pending.innerHTML = `<b>Gemini:</b> ${esc(reply).replace(/\n/g, "<br>")}`;
+      pending.innerHTML = `<b>Gemini:</b> ${esc(reply).replace(/\n/g, "<br>")} <button class="ib" data-a="replay" data-t="${esc(reply)}" data-g="m" aria-label="Nghe">🔊</button>`;
       await sayT(reply, "m");
     } catch (e) {
       console.error("Không lấy được phản hồi Gemini:", e);

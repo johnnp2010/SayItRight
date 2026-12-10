@@ -1,5 +1,5 @@
 // SayItRight – ứng dụng chính: luyện nói, bài học lớp 11 + shadowing, tiến độ, đăng nhập
-const APP_VERSION = "v70 · 10/12/2026";
+const APP_VERSION = "v71 · 10/12/2026";
 const $ = (id) => document.getElementById(id);
 const z2 = (n) => String(n).padStart(2, "0");
 const key = (d) => d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate());
@@ -770,6 +770,9 @@ async function audioDiag() {
     }
   } catch (e) {}
   show();
+  await Voice.ready();
+  const vOpts = Voice.options();
+  L.push("Giọng tiếng Anh trên máy: " + (vOpts.length ? vOpts.length + " giọng ✅" : "0 giọng ❌"));
   const c = typeof CLIPS !== "undefined" && CLIPS[UI];
   if (!c) L.push(`Unit ${UI + 1}: không có file âm thanh (chỉ Unit 1–4 có).`);
   else {
@@ -790,6 +793,8 @@ async function audioDiag() {
       );
     }
   }
+  const ttsRes = await Voice.speak("Hello, this is a voice test.", { gender: "f", rate: 0.95 });
+  L.push("Phát thử giọng AI (TTS): " + (ttsRes === "ok" ? "✅ hoạt động" : "❌ " + ttsRes));
   show();
 }
 $("adiag").onclick = audioDiag;
