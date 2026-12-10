@@ -92,13 +92,21 @@ const Auth = (() => {
       const token = await fbAuth.currentUser.getIdToken();
       reqHeaders.authorization = "Bearer " + token;
     }
+    const body = JSON.stringify(payload);
     let response;
     try {
       response = await fetch("/.netlify/functions/unit5Debate", {
         method: "POST",
         headers: reqHeaders,
-        body: JSON.stringify(payload),
+        body,
       });
+      if (response.status === 404) {
+        response = await fetch("/api/unit5Debate", {
+          method: "POST",
+          headers: reqHeaders,
+          body,
+        });
+      }
     } catch (e) {
       throw Object.assign(new Error("Không kết nối được máy chủ. Hãy kiểm tra mạng Internet."), {
         code: "network",
@@ -111,7 +119,7 @@ const Auth = (() => {
       throw Object.assign(
         new Error(
           response.status === 404
-            ? "Netlify Function chưa được deploy."
+            ? "Backend Mini-debate chưa được deploy trên máy chủ."
             : "Backend trả về dữ liệu không hợp lệ.",
         ),
         { code: response.status === 404 ? "function-not-found" : "invalid-response" },

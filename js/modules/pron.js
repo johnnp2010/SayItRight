@@ -41,7 +41,6 @@ const PRON = [
         ],
       },
     ],
-    note: "* IPA /kəd/, /kʊd/ do app bổ sung theo quy tắc chung. Bấm 🎤 cạnh từng câu để AI ước lượng bạn đang đọc trợ động từ nhẹ hay nhấn mạnh, dựa trên âm lượng và cao độ. Đây là phân tích âm thanh tại thiết bị, không phải chấm chính xác từng âm vị; nếu chưa đủ tín hiệu, hãy đọc lại và tự đối chiếu với mẫu.",
   },
   {
     // Unit 2
@@ -95,7 +94,6 @@ const PRON = [
         ],
       },
     ],
-    note: "Bài 2: file nghe gốc của sách không có trong app, nên mỗi lần bấm 🔊 giọng đọc được chọn ngẫu nhiên giữa dạng rút gọn và dạng đầy đủ; bấm “Làm lại” để xáo trộn.",
   },
   {
     // Unit 3
@@ -155,7 +153,6 @@ const PRON = [
         ],
       },
     ],
-    note: "Phần gợi ý phiên âm màu xám do app thêm để dễ luyện, không phải của sách.",
   },
   {
     // Unit 5
@@ -196,7 +193,6 @@ const PRON = [
         ],
       },
     ],
-    note: "Đáp án trọng âm do app tự phân tích theo quy tắc từ nội dung / từ chức năng. Từ như some, few, more có thể nhấn hoặc không nên không bị tính sai. Chạm vào từ để gạch chân, bấm “Kiểm tra”, rồi “Nghe” để đối chiếu.",
   },
 ];
 
@@ -291,10 +287,6 @@ PRON[4].ex.push(
     sents: ["Burning coal is bad for our health.", "The planet is getting hotter and hotter."],
   },
 );
-PRON[3].note =
-  "Gợi ý phiên âm màu xám và cách đếm âm tiết do app thêm vào, không phải của sách. Số âm tiết là ước lượng từ năng lượng giọng nói nên có thể lệch nhẹ.";
-PRON[4].note =
-  "Đáp án trọng âm do app tự phân tích theo quy tắc từ nội dung / từ chức năng (some, more có thể nhấn hoặc không nên không bị tính sai). Bước 1: chạm để gạch chân rồi bấm Kiểm tra. Bước 2: bấm 🎤 để đọc to, AI kiểm chứng bạn có thật sự nhấn đúng các từ đó. Câu “Burning coal is bad for our health.” là câu ví dụ do app viết dựa trên các từ khóa bạn nêu.";
 
 const PronUI = (() => {
   let ui = 0,
@@ -812,15 +804,14 @@ const PronUI = (() => {
     const remHTML = P.remember
       ? `<div class="rem"><h4>💡 Remember!</h4>${P.remember.ul ? `<ul>${P.remember.ul.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : P.remember.p.map((x) => `<p>${esc(x)}</p>`).join("")}</div>`
       : "";
-    const noteHTML = P.note ? `<p class="hint pron-note">${esc(P.note)}</p>` : "";
-    const hasAside = !!(remHTML || noteHTML);
+    const hasAside = !!remHTML;
     const panesHTML = P.ex
       .map(
         (ex, e) =>
           `<section class="pron-pane" data-pe="${e}"${e === activeEx ? "" : " hidden"}><h3 class="ex"><b>${ex.n}</b> ${esc(ex.title)}${ex.fullAll ? ` <button type="button" class="ib" data-a="fullall" title="Xem tất cả dạng đầy đủ">↔</button>` : ""}</h3>${exHTML(ex, e)}</section>`,
       )
       .join("");
-    root().innerHTML = `<div class="pron-head"><div class="phead"><span class="pill">Pronunciation</span><span class="ptitle">${esc(P.title)}</span></div>${tabsHTML}</div><div class="pron-layout${hasAside ? " has-aside" : ""}">${hasAside ? `<aside class="pron-aside">${remHTML}${noteHTML}</aside>` : ""}<div class="pron-main">${panesHTML}</div></div>`;
+    root().innerHTML = `<div class="pron-head"><div class="phead"><span class="pill">Pronunciation</span><span class="ptitle">${esc(P.title)}</span></div>${tabsHTML}</div><div class="pron-layout${hasAside ? " has-aside" : ""}">${hasAside ? `<aside class="pron-aside">${remHTML}</aside>` : ""}<div class="pron-main">${panesHTML}</div></div>`;
     root()
       .querySelectorAll('.xbox[data-x="pair"]')
       .forEach((b) => pairStart(b, false));

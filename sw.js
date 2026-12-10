@@ -1,4 +1,4 @@
-const CACHE = "sayitright-v62";
+const CACHE = "sayitright-v63";
 
 const SCRIPTS = [
   "config/firebase-config.js",
@@ -84,7 +84,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return; // không đụng tới Firebase/Google
-  if (url.pathname.startsWith("/.netlify/")) return; // không cache Netlify Functions
+  if (url.pathname.startsWith("/.netlify/") || url.pathname.startsWith("/api/")) return; // không cache Serverless Functions
   if (e.request.headers.has("range")) return; // để Netlify CDN trả 206 Partial Content chuẩn cho audio iOS Safari
 
   // Network-First cho HTML/JS/CSS/JSON để bản deploy mới trên Netlify cập nhật ngay trên điện thoại

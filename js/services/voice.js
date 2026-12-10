@@ -7,6 +7,9 @@ const Voice = (() => {
   const isIOS =
     /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isMobile = /Android/i.test(navigator.userAgent || "") || isIOS;
+  let ttsUnlocked = false,
+    currentUtterance = null;
   // --- clip thu âm cắt từ sách ---
   const clipCache = new Set();
   let player = null,
@@ -25,7 +28,17 @@ const Voice = (() => {
   function unlock() {
     ensurePlayer();
     try {
-      if (window.speechSynthesis && speechSynthesis.paused) speechSynthesis.resume();
+      if (window.speechSynthesis) {
+        if (speechSynthesis.paused) speechSynthesis.resume();
+        if (!ttsUnlocked && window.SpeechSynthesisUtterance) {
+          ttsUnlocked = true;
+          const u = new SpeechSynthesisUtterance(" ");
+          u.lang = "en-US";
+          u.volume = 0;
+          u.rate = 10;
+          speechSynthesis.speak(u);
+        }
+      }
     } catch (e) {}
   }
   if (typeof document !== "undefined") {
@@ -190,7 +203,8 @@ const Voice = (() => {
     if (/^en[-_]US/i.test(v.lang || "")) s += 6;
     else if (/^en[-_]GB/i.test(v.lang || "")) s += 5;
     else if (/^en[-_](AU|IN|CA|IE|ZA)/i.test(v.lang || "")) s += 2;
-    if (!v.localService) s += 8;
+    if (isMobile) s += v.localService ? 18 : -12;
+    else if (!v.localService) s += 8;
     return s;
   }
   const label = (v) => {
@@ -251,7 +265,7 @@ const Voice = (() => {
     });
     return out;
   }
-  function one(text, v, rate, pitch, my) {
+  function one(text, v, rate, pitch, my, isFallback) {
     return new Promise((res) => {
       let done = false,
         tm = null;
@@ -259,19 +273,24 @@ const Voice = (() => {
         if (done) return;
         done = true;
         clearTimeout(tm);
+        if (currentUtterance === u) currentUtterance = null;
         res(r);
       };
       const u = new SpeechSynthesisUtterance(text);
+      currentUtterance = u;
       u.lang = (v && v.lang) || "en-US";
       try {
         if (v) u.voice = v;
       } catch (e) {}
       u.rate = rate;
       u.pitch = pitch;
+      u.volume = 1;
       u.onend = () => fin(my === token ? "ok" : "cancel");
       u.onerror = (e) => {
         if (e.error === "canceled" || e.error === "interrupted") fin("cancel");
-        else {
+        else if (v && !isFallback && my === token) {
+          fin("retry");
+        } else {
           onError(e.error);
           fin("error");
         }
@@ -282,15 +301,20 @@ const Voice = (() => {
             fin("cancel");
             return;
           }
-          onError("timeout");
           try {
             speechSynthesis.cancel();
           } catch (e) {}
+          if (v && !isFallback) {
+            fin("retry");
+            return;
+          }
+          onError("timeout");
           fin("error");
         },
-        Math.max(4000, (text.length * 130) / rate + 3000),
+        Math.max(4500, (text.length * 140) / rate + 3200),
       );
       try {
+        if (speechSynthesis.paused) speechSynthesis.resume();
         speechSynthesis.speak(u);
       } catch (e) {
         onError("unavailable");
@@ -305,15 +329,13 @@ const Voice = (() => {
       return "error";
     }
     const my = ++token;
-    let didCancel = false;
+    stopClip();
     try {
       if (speechSynthesis.speaking || speechSynthesis.pending) {
         speechSynthesis.cancel();
-        didCancel = true;
       }
       if (speechSynthesis.paused) speechSynthesis.resume();
     } catch (e) {}
-    if (didCancel && isIOS) await sleep(60);
     if (my !== token) return "cancel";
     refresh();
     const g = o.gender || "f",
@@ -323,7 +345,10 @@ const Voice = (() => {
       rate = o.rate || 0.95;
     const parts = chunks(text);
     for (let k = 0; k < parts.length; k++) {
-      const r = await one(parts[k], v, rate, pitch, my);
+      let r = await one(parts[k], v, rate, pitch, my, false);
+      if (r === "retry" && my === token) {
+        r = await one(parts[k], null, rate, pitch, my, true);
+      }
       if (r !== "ok") return r;
       if (k < parts.length - 1) await sleep(170);
     }
