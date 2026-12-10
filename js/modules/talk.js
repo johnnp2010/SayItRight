@@ -1084,16 +1084,16 @@ const Talk = (() => {
           : code === "unauthenticated"
             ? "Phiên đăng nhập Firebase đã hết hạn. Hãy tải lại trang rồi đăng nhập Google/Facebook."
             : code === "api-key-missing"
-              ? "Netlify chưa được cấu hình GEMINI_API_KEY. Thêm biến môi trường vào site rồi deploy lại."
+              ? "Máy chủ (Vercel/Netlify) chưa được cấu hình GEMINI_API_KEY. Thêm biến môi trường trong Settings → Environment Variables rồi Redeploy."
               : code === "gemini-api-error"
-                ? "Gemini API từ chối yêu cầu. Kiểm tra key, quyền Gemini API và Netlify Function logs."
+                ? "Gemini API từ chối yêu cầu. Kiểm tra key, quyền Gemini API và Function logs trên Vercel/Netlify."
                 : code === "function-not-found"
-                  ? "Netlify Function chưa được deploy. Hãy deploy site bằng Netlify CLI hoặc kết nối Git."
+                  ? "Backend Function chưa được deploy trên máy chủ. Hãy kiểm tra thư mục api/ và deploy lại."
                   : code === "timeout"
                     ? "Gemini phản hồi quá lâu. Hãy kiểm tra mạng và thử lại."
                     : code === "network"
                       ? "Không kết nối được máy chủ. Hãy kiểm tra mạng Internet trên điện thoại rồi thử lại."
-                      : "Gemini lỗi (" + code + "). Kiểm tra Netlify Function logs.";
+                      : "Gemini lỗi (" + code + "). Kiểm tra Function logs trên Vercel/Netlify.";
       if (pending) pending.innerHTML = `⚠️ ${esc(message)}`;
       else toast(message);
     } finally {
