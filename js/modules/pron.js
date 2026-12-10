@@ -214,13 +214,6 @@ PRON[0].ex.push(
       ["Was it your grandfather who taught you?", "Yes, it was."],
     ],
   },
-  {
-    n: "★",
-    type: "free",
-    u: 0,
-    title:
-      "Free Talk – AI đưa ra một tình huống, bạn tự đặt câu hỏi dùng Can / Could / Do / Does và AI chấm phản xạ phát âm",
-  },
 );
 PRON[1].ex.push({
   n: "★",
@@ -253,14 +246,45 @@ PRON[3].ex.unshift({
     ["diction", "a", "ry", "dictionary"],
   ],
 });
-PRON[3].ex.push({
-  n: "★",
-  type: "cmp",
-  u: 3,
-  title:
-    "Slow vs. Fast Speech Comparison – nghe và thu hai kiểu nói: Careful Speech và Informal Fast Speech",
-  words: ["history", "different", "dictionary", "library", "family"],
-});
+PRON[3].ex.push(
+  {
+    n: "★",
+    type: "syl",
+    u: 3,
+    title: "Đếm âm tiết – đọc từ mục tiêu để AI kiểm tra xem bạn đã nuốt âm chưa",
+    words: [
+      "dictionary",
+      "history",
+      "different",
+      "library",
+      "family",
+      "correct",
+      "tonight",
+      "police",
+    ],
+  },
+  {
+    n: "★",
+    type: "cmp",
+    u: 3,
+    title:
+      "Slow vs. Fast Speech Comparison – nghe và thu hai kiểu nói: Careful Speech và Informal Fast Speech",
+    words: ["history", "different", "dictionary", "library", "family"],
+  },
+  {
+    n: "★",
+    type: "speed",
+    u: 3,
+    title: "Speed Interview – AI hỏi nhanh, bạn trả lời trong 8 giây để luyện phản xạ nuốt âm",
+    questions: [
+      "What history book do you read?",
+      "Is your school different from mine?",
+      "Do you use a dictionary every day?",
+      "Does your school have a library?",
+      "Do you like your family history?",
+    ],
+  },
+);
 PRON[4].ex[0].items[2] = [
   "Has the earth's temperature increased in the past few years?",
   ["earth's", "temperature", "increased", "past", "few", "years"],
@@ -426,11 +450,11 @@ const PronUI = (() => {
       S[e] = { role: "B", pair: 0, expect: "" };
       return pairHTML(ex, e);
     }
-    if (ex.type === "free") {
-      S[e] = {};
-      return freeHTML(ex, e);
-    }
     if (ex.type === "strike") return strikeHTML(ex, e);
+    if (ex.type === "syl") {
+      S[e] = { w: ex.words[0] };
+      return `<div class="xbox" data-e="${e}" data-x="syl">${sylInner(ex, e)}</div>`;
+    }
     if (ex.type === "cmp") {
       S[e] = { w: ex.words[0], cmp: {} };
       return `<div class="xbox" data-e="${e}" data-x="cmp">${cmpInner(ex, e)}</div>`;
@@ -438,6 +462,10 @@ const PronUI = (() => {
     if (ex.type === "an" || ex.type === "graph") {
       S[e] = {};
       return anHTML(ex, e);
+    }
+    if (ex.type === "speed") {
+      S[e] = {};
+      return speedHTML(ex, e);
     }
     return "";
   }
@@ -489,33 +517,10 @@ const PronUI = (() => {
       await say(p[1], ex.gB);
     }
   }
-  function freeHTML(ex, e) {
-    S[e].sit = 0;
-    return `<div class="tkcard xbox" data-e="${e}" data-x="free"><b>Tình huống</b><p class="sit">${esc(C().SIT1[0])}</p><div class="tkrow"><button class="sec" data-a="psit">↻ Tình huống khác</button></div>
-  <div class="chat out"></div>
-  <div class="composer2"><input class="pin" name="free-input" maxlength="200" placeholder="Nhắn câu hỏi của bạn (Can…? Could…? Do…? Does…?)"><div class="tkrow"><button type="button" class="go" data-a="ptyped">🎤 Đọc câu vừa nhắn</button><button type="button" class="sec" data-a="pfree">🎤 Nói tự do</button></div></div></div>`;
-  }
-  async function freeAfter(text, out, result) {
-    const r = C().auxReply(text);
-    if (r && result && result.overall >= 55) {
-      C().bubble(
-        "ai",
-        `<b>AI:</b> ${esc(r)} <button class="ib" data-a="preplay" data-t="${esc(r)}" data-g="m">🔊</button><div class="mm">Dạng mạnh ở cuối câu trả lời – hãy nghe và so sánh.</div>`,
-        out,
-      );
-      await say(r, "m");
-    } else
-      C().bubble(
-        "ai",
-        `<b>Gợi ý:</b> Hãy hỏi đúng tình huống và bắt đầu bằng <b>Can / Could / Do / Does</b>, sau đó nói thêm một chi tiết liên quan. Bấm “↻ Tình huống khác” nếu muốn đổi câu hỏi.`,
-        out,
-      );
-  }
-  async function afterMsg(box, text, result) {
+  async function afterMsg(box) {
     const e = +box.dataset.e,
       ex = PRON[ui].ex[e];
     if (ex.type === "pair") await pairAfter(box);
-    else if (ex.type === "free") await freeAfter(text, outOf(box), result);
   }
   async function sendTyped(box, b, typed) {
     const e = +box.dataset.e,
@@ -534,17 +539,8 @@ const PronUI = (() => {
     if (!cap) return;
     if (!typed) text = cap.alts[0].trim().replace(/\s+/g, " ");
     else inpOf(box).value = "";
-    const context = ex.type === "free" ? C().SIT1[S[e].sit % C().SIT1.length] : "";
-    const result = await C().handleMessage(
-      text,
-      cap,
-      typed,
-      out,
-      ex.u,
-      ex.type === "pair" ? "Work in pairs" : "Free Talk",
-      context,
-    );
-    await afterMsg(box, text, result);
+    await C().handleMessage(text, cap, typed, out, ex.u, "Work in pairs");
+    await afterMsg(box);
   }
   // ----- Unit 4: gạch ngang âm bị nuốt -----
   function strikeHTML(ex, e) {
@@ -645,6 +641,63 @@ const PronUI = (() => {
     stats();
     if (overall >= 90) confetti();
   }
+  // ----- Unit 4: đếm âm tiết -----
+  function sylInner(ex, e) {
+    const w = S[e].w || ex.words[0],
+      i = Feat.ELI[w];
+    return `<div class="tkcard"><p class="hint">Chọn một từ, đọc một mình từ đó. AI ước lượng số âm tiết bạn phát ra và cho biết bạn đã nuốt âm chưa.</p>
+  <div class="tkrow wrap">${ex.words.map((x) => `<button class="pillb" data-a="sylw" data-w="${x}" aria-pressed="${x === w}">${x}</button>`).join("")}</div>
+  <div class="skw big">${i.sp.replace(/\((\w+)\)/, '<span class="sk static">($1)</span>')}</div>
+  <p class="hint">Đủ âm: ${i.full} âm tiết ${i.ipaF}<br>Nuốt âm: <b>${i.eli} âm tiết ${i.ipaE}</b></p>
+  <div class="tkrow"><button class="sec" data-a="sylplay" data-t="${w}">🔊 Nghe</button><button class="go" data-a="sylread">🎤 Đọc từ này</button></div>
+  <div class="sres"></div></div>`;
+  }
+  async function sylRead(b) {
+    const bx = boxOf(b),
+      e = +bx.dataset.e,
+      w = S[e].w,
+      i = Feat.ELI[w],
+      out = bx.querySelector(".sres"),
+      cap = await C().doCapture(b, { maxMs: 9000, measureAudio: true });
+    if (!cap) return;
+    const B = C().baseScores(w, cap, true),
+      an = B.an;
+    record(B.sc, [], []);
+    if (!an) {
+      out.innerHTML = `<p class="hint">Máy nghe được “${esc(cap.alts[0])}” nhưng chưa ghi được âm thanh để đếm âm tiết.</p>`;
+      save();
+      return;
+    }
+    const n = an.elisionNuclei || an.nuclei,
+      tooSlow = an.dur > i.eli * 0.42 + 0.18,
+      unclear = n < 1,
+      ok = !unclear && n <= i.eli && !tooSlow;
+    logAct("pron", `${LESSONS[ui].unit} · Đếm âm tiết “${w}”: ~${n}`, ok ? 95 : unclear ? 70 : 55);
+    save();
+    stats();
+    out.innerHTML =
+      `<div class="aih">${C().ring(ok ? B.sc : Math.min(B.sc, unclear ? 70 : 60))}<div><b>Ước lượng: ${n} âm tiết (${an.dur.toFixed(2)}s)</b><div class="mm">Máy nghe được “${esc(cap.alts[0])}”</div></div></div>` +
+      C().items([
+        unclear
+          ? {
+              k: "n",
+              h: `Chưa tách rõ số âm tiết của từ “${esc(w)}”. Hãy đọc to, rõ và gần micro hơn rồi thử lại.`,
+            }
+          : ok
+            ? {
+                k: "ok",
+                h: `Rất tốt! Bạn đã nuốt thành công nguyên âm để giảm từ ${i.full} âm tiết xuống ${i.eli} âm tiết (${i.ipaE}).`,
+              }
+            : {
+                k: "bad",
+                h:
+                  tooSlow && n <= i.eli
+                    ? `Bạn đọc còn kéo dài (${an.dur.toFixed(2)}s), chưa lướt nhanh nguyên âm. Hãy đọc gọn hơn thành ${i.ipaE}.`
+                    : `Bạn đang đọc đủ ~${n} âm tiết (${i.ipaF}), chưa nuốt âm. Hãy lướt nhanh hơn để giảm còn ${i.eli} âm tiết: ${i.ipaE}.`,
+              },
+      ]);
+    if (ok && B.sc >= 80) confetti();
+  }
   // ----- Unit 4: so sánh Careful / Fast -----
   function cmpInner(ex, e) {
     const st = S[e],
@@ -652,12 +705,14 @@ const PronUI = (() => {
       i = Feat.ELI[w],
       c = st.cmp[w] || {};
     const box = (k, lbl) =>
-      `<div class="cmpb"><b>${lbl}</b>${c[k] ? Feat.waveSVG(c[k]) + `<div class="mm">${c[k].dur.toFixed(2)} giây · ~${c[k].nuclei} âm tiết</div>` : '<div class="mm">Chưa thu</div>'}<button class="sec" data-a="cmprec" data-k="${k}">🎤 Thu ${lbl}</button></div>`;
+      `<div class="cmpb"><b>${lbl}</b>${c[k] ? Feat.waveSVG(c[k]) + `<div class="mm">${c[k].dur.toFixed(2)} giây · ~${c[k].elisionNuclei || c[k].nuclei} âm tiết</div>` : '<div class="mm">Chưa thu</div>'}<button class="sec" data-a="cmprec" data-k="${k}">🎤 Thu ${lbl}</button></div>`;
     let verdict = "";
     if (c.careful && c.fast) {
       const r = c.fast.dur / c.careful.dur,
-        d = Math.round((1 - r) * 100);
-      verdict = `<p class="${r <= 0.85 ? "okt" : "hint"}">${r <= 0.85 ? `✅ Sóng âm bản Fast ngắn hơn <b>${d}%</b>` + (c.fast.nuclei < c.careful.nuclei ? ` và ít âm tiết hơn (${c.fast.nuclei} so với ${c.careful.nuclei}) – bạn đã nuốt âm!` : " – bạn đã nói nhanh hơn rõ rệt.") : `⚠️ Bản Fast chỉ ngắn hơn ${Math.max(0, d)}%. Hãy lướt nhanh hơn: ${i.ipaE}.`}</p>`;
+        d = Math.round((1 - r) * 100),
+        fn = c.fast.elisionNuclei || c.fast.nuclei,
+        cn = c.careful.elisionNuclei || c.careful.nuclei;
+      verdict = `<p class="${r <= 0.85 ? "okt" : "hint"}">${r <= 0.85 ? `✅ Sóng âm bản Fast ngắn hơn <b>${d}%</b>` + (fn < cn ? ` và ít âm tiết hơn (${fn} so với ${cn}) – bạn đã nuốt âm!` : " – bạn đã nói nhanh hơn rõ rệt.") : `⚠️ Bản Fast chỉ ngắn hơn ${Math.max(0, d)}%. Hãy lướt nhanh hơn: ${i.ipaE}.`}</p>`;
     }
     return `<div class="tkcard"><div class="tkrow wrap">${ex.words.map((x) => `<button class="pillb" data-a="cmpw" data-w="${x}" aria-pressed="${x === w}">${x}</button>`).join("")}</div>
   <div class="tkrow"><b>${w}</b><span class="ipa">Careful: ${i.slow.replace(/ /g, "-")} · Fast: ${i.ipaE}</span></div>
@@ -689,6 +744,118 @@ const PronUI = (() => {
       bumpDay();
       save();
       stats();
+    }
+  }
+  // ----- Unit 4: Speed Interview -----
+  function hl4(t) {
+    return esc(t)
+      .split(" ")
+      .map((w) => (Feat.ELI[Feat.nrm(w)] ? `<span class="w hl">${w}</span>` : w))
+      .join(" ");
+  }
+  function speedHTML(ex, e) {
+    return `<div class="tkcard xbox" data-e="${e}" data-x="speed"><p class="hint">Speed Challenge: AI hỏi nhanh, bạn trả lời <b>trong 8 giây</b>. Nói nhanh sẽ tự nhiên nuốt âm (history → hist-ry).</p>
+  <div class="spq">${S[e].sq != null ? hl4(ex.questions[S[e].sq]) : "Bấm “Bắt đầu” để nhận câu hỏi."}</div>
+  <div class="spt"></div>
+  <div class="tkrow"><button class="go" data-a="spstart">⚡ Bắt đầu thử thách</button><span class="mm">Thắng: <b class="spwin">${store.talk.speed || 0}</b></span></div>
+  <div class="chat out"></div></div>`;
+  }
+  async function speedStart(b) {
+    const bx = boxOf(b),
+      e = +bx.dataset.e,
+      ex = PRON[ui].ex[e],
+      st = S[e],
+      out = outOf(bx);
+    if (Rec.active() || Listen.active()) {
+      Rec.stop();
+      return;
+    }
+    if (st.asking) return;
+    st.asking = true;
+    st.sq = ((st.sq == null ? -1 : st.sq) + 1) % ex.questions.length;
+    const q = ex.questions[st.sq];
+    bx.querySelector(".spq").innerHTML = hl4(q);
+    const tm = bx.querySelector(".spt");
+    tm.textContent = "AI đang hỏi…";
+    let iv = null;
+    try {
+      const sp = await Voice.speak(q, { gender: "m", rate: 1.15 });
+      if (sp === "cancel") {
+        tm.textContent = "";
+        return;
+      }
+      let left = 8;
+      tm.textContent = "⏱ 8";
+      iv = setInterval(() => {
+        left--;
+        tm.textContent = left > 0 ? "⏱ " + left : "Hết giờ!";
+      }, 1000);
+      st.asking = false;
+      const cap = await C().doCapture(b, { maxMs: 8000, silenceMs: 1800, measureAudio: true });
+      clearInterval(iv);
+      iv = null;
+      if (!cap) {
+        tm.textContent = "";
+        return;
+      }
+      const text = cap.alts[0],
+        B = C().baseScores(text, cap, false),
+        an = B.an;
+      C().userBubble(text, B, false, cap, out);
+      const fb = [];
+      let win = false;
+      if (an) {
+        const inTime = an.T1 <= 8.3;
+        win = inTime;
+        fb.push({
+          k: inTime ? "ok" : "bad",
+          h: inTime
+            ? `Bạn trả lời xong sau ${an.T1.toFixed(1)} giây (dưới 8 giây).`
+            : `Bạn trả lời mất ${an.T1.toFixed(1)} giây. Hãy nói gọn và nhanh hơn.`,
+        });
+        fb.push({
+          k: an.rate >= 4.2 ? "ok" : "n",
+          h: `Tốc độ ${an.rate.toFixed(1)} âm tiết/giây ${an.rate >= 4.2 ? "– đủ nhanh để tự nhiên nuốt âm." : "– nói nhanh hơn để dễ nuốt âm."}`,
+        });
+        const ans = C().elisionWords(text);
+        if (ans.length) {
+          const W = Feat.words(text),
+            prof = C().profileOf(an, W);
+          if (prof) {
+            ans.forEach((t) => {
+              const seg = prof[t.i];
+              const nuc = Ana.wordNuclei ? Ana.wordNuclei(an, seg.t0, seg.t1) : seg.nuc;
+              fb.push(C().elisionLine(t.w, t.info, nuc));
+            });
+          }
+        } else
+          fb.push({
+            k: "n",
+            h: "Hãy dùng thêm từ như history, different, dictionary trong câu trả lời để AI chấm nuốt âm.",
+          });
+      } else
+        fb.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa chấm được thời gian và tốc độ." });
+      if (win) {
+        store.talk.speed = (store.talk.speed || 0) + 1;
+        const w = bx.querySelector(".spwin");
+        if (w) w.textContent = store.talk.speed;
+      }
+      const sc = win ? 90 : 60;
+      logAct("pron", `${LESSONS[ui].unit} · Speed Interview: ${win ? "thắng" : "chưa thắng"}`, sc);
+      record(Math.round((cap.conf || 0.7) * 100), [], []);
+      save();
+      stats();
+      C().bubble(
+        "ai",
+        `<div class="aih">${C().ring(sc)}<div><b>${win ? "⚡ Speed Interview: thành công!" : "Chưa kịp 8 giây, thử câu tiếp nhé"}</b></div></div>` +
+          C().items(fb),
+        out,
+      );
+      tm.textContent = "";
+      if (win) confetti();
+    } finally {
+      st.asking = false;
+      if (iv) clearInterval(iv);
     }
   }
   // ----- Unit 5: phân tích trọng âm + đồ thị nhịp -----
@@ -784,8 +951,9 @@ const PronUI = (() => {
     if (ex.type === "stress") return "Bài 2 · Trọng âm câu";
     if (ex.type === "strike") return "Bài 1 · Gạch âm nuốt";
     if (ex.type === "pair") return "★ Đóng vai cặp";
-    if (ex.type === "free") return "★ Free Talk";
+    if (ex.type === "syl") return "★ Đếm âm tiết";
     if (ex.type === "cmp") return "★ Chậm vs Nhanh";
+    if (ex.type === "speed") return "★ Speed Interview";
     if (ex.type === "an") return "★ Phân tích trọng âm";
     if (ex.type === "graph") return "★ Đồ thị nhịp điệu";
     return `Bài ${ex.n}`;
@@ -982,18 +1150,20 @@ const PronUI = (() => {
       return pairAfter(box0);
     }
     if (a === "ptyped") return sendTyped(box0, b, true);
-    if (a === "pfree") return sendTyped(box0, b, false);
-    if (a === "psit") {
-      S[e0].sit = (S[e0].sit || 0) + 1;
-      box0.querySelector(".sit").textContent = C().SIT1[S[e0].sit % C().SIT1.length];
-      return;
-    }
     if (a === "sk") {
       b.classList.toggle("struck");
       return;
     }
     if (a === "skplay") return skPlay(b.closest(".skrow2"));
     if (a === "skmic") return skMic(b.closest(".skrow2"), b);
+    if (a === "sylw") {
+      S[e0].w = b.dataset.w;
+      box0.innerHTML = sylInner(PRON[ui].ex[e0], e0);
+      return;
+    }
+    if (a === "sylplay") return say(b.dataset.t, "f");
+    if (a === "sylread") return sylRead(b);
+    if (a === "spstart") return speedStart(b);
     if (a === "cmpw") {
       S[e0].w = b.dataset.w;
       box0.innerHTML = cmpInner(PRON[ui].ex[e0], e0);

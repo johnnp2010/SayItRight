@@ -224,25 +224,29 @@ const Talk = (() => {
       startsCorrect = !!targetAux && first === targetAux.toLowerCase(),
       enoughWords = W.length >= 3;
     const topics = [
-      { re: /bơi|swim|swimming|pool|water/i, words: ["swim", "swimming", "pool", "water"] },
       {
-        re: /tập thể dục|exercise|work out|gym|train|walk|run/i,
-        words: ["exercise", "work", "out", "gym", "train", "walk", "run"],
+        re: /chạy bộ|run|jog/i,
+        words: ["run", "running", "jog", "jogging", "minutes", "every day", "daily", "exercise"],
       },
       {
-        re: /rau|vegetable|veg|eat|salad|healthy|food/i,
-        words: ["vegetable", "vegetables", "veg", "eat", "salad", "healthy", "food"],
+        re: /nấu|cook|bữa ăn|meal/i,
+        words: ["cook", "cooking", "meal", "healthy", "food", "dinner", "lunch", "weekend"],
       },
       {
-        re: /ông|bà|grandfather|grandpa|grandmother|grandma|morning|exercise/i,
+        re: /nước|trái cây|water|fruit/i,
+        words: ["water", "drink", "fruit", "fruits", "fresh", "eat", "healthy", "daily"],
+      },
+      {
+        re: /thức khuya|điện thoại|late|phone/i,
         words: [
-          "grandfather",
-          "grandpa",
-          "grandmother",
-          "grandma",
-          "morning",
-          "exercise",
-          "active",
+          "stay",
+          "late",
+          "sleep",
+          "phone",
+          "bed",
+          "night",
+          "sister",
+          "screen",
         ],
       },
     ];
@@ -374,9 +378,16 @@ const Talk = (() => {
       "‿" +
       esc(tw[k + 1].replace(/[^\w']/g, "").toLowerCase());
     if (!B.an) {
-      out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa chấm được độ liền mạch." });
-      if (pairs.length) out.push({ k: "n", h: "Chỗ có thể nối âm: " + pairs.map(nm).join(", ") });
-      return { items: out, sub: null };
+      out.push({
+        k: "bad",
+        h: "Chưa thu được sóng âm để kiểm chứng nối âm (hãy cấp quyền micro hoặc dùng Chrome/Edge trên máy tính).",
+      });
+      if (pairs.length)
+        out.push({
+          k: "n",
+          h: "Các chỗ cần đọc nối âm: <b>" + pairs.map(nm).join(", ") + "</b>.",
+        });
+      return { items: out, sub: null, strictCap: 68 };
     }
     const an = B.an,
       tot = W.reduce((s, w) => s + w.syl, 0);
@@ -387,12 +398,17 @@ const Talk = (() => {
     });
     const broken = new Set();
     pairs.forEach((k) => {
-      if (an.pauseAt.some((f) => Math.abs(f - (bf[Math.min(k, bf.length - 1)] || 0)) < 0.08))
-        broken.add(k);
+      const boundary = bf[Math.min(k, bf.length - 1)] || 0;
+      const hasGap =
+        (an.gaps || []).some((g) => g.duration >= 0.055 && Math.abs(g.at - boundary) <= 0.11) ||
+        (Ana.linkBreak && Ana.linkBreak(an, boundary));
+      if (hasGap) broken.add(k);
     });
     const linked = pairs.filter((k) => !broken.has(k));
     const flu = an.pauses === 0 ? 1 : an.pauses === 1 ? 0.65 : an.pauses === 2 ? 0.3 : 0;
-    let sub;
+    const wps = an.dur > 0 ? W.length / an.dur : 0;
+    let sub,
+      strictCap = null;
     if (pairs.length) {
       if (linked.length)
         out.push({ k: "ok", h: "Nối âm tốt: <b>" + linked.map(nm).join(", ") + "</b>." });
@@ -400,16 +416,29 @@ const Talk = (() => {
         out.push({
           k: "bad",
           h:
-            "Bị ngắt ở: <b>" +
+            "Chưa nối âm / bị ngắt ở: <b>" +
             [...broken].map(nm).join(", ") +
             "</b>. Hãy đọc liền phụ âm cuối sang nguyên âm đầu của từ sau.",
         });
       sub = Math.round(
         100 *
-          (0.55 * (linked.length / pairs.length) +
-            0.3 * flu +
+          (0.6 * (linked.length / pairs.length) +
+            0.25 * flu +
             0.15 * Math.min(1, pairs.length / 2)),
       );
+      if (broken.size > 0 && linked.length === 0) {
+        sub = Math.min(sub, 40);
+        strictCap = 62;
+      } else if (broken.size > 0) {
+        strictCap = 75;
+      } else if (wps > 0 && wps < 1.7) {
+        out.push({
+          k: "n",
+          h: `Tốc độ ${wps.toFixed(1)} từ/giây hơi chậm nên chưa thể hiện rõ độ lướt nối âm. Hãy đọc liền mạch hơn.`,
+        });
+        sub = Math.min(sub, 68);
+        strictCap = 75;
+      }
     } else {
       out.push({
         k: "n",
@@ -421,7 +450,7 @@ const Talk = (() => {
       k: flu >= 0.65 ? "ok" : "bad",
       h: `Ngắt nghỉ giữa câu: ${an.pauses} lần ${flu >= 0.65 ? "– nói khá liền mạch." : "– hơi rời rạc, hãy nói thành một hơi."} (Fluency &amp; Linking Score)`,
     });
-    return { items: out, sub };
+    return { items: out, sub, strictCap };
   }
   function elisionWords(text) {
     return text
@@ -573,6 +602,7 @@ const Talk = (() => {
       if (A.sub == null) overall = Math.min(overall, 68);
       else if (A.sub < 60) overall = Math.min(overall, 65);
     }
+    if (A.strictCap != null && overall != null) overall = Math.min(overall, A.strictCap);
     if (B.sc != null) {
       const ok = (k) => Feat.nrm(B.target[k]);
       record(
@@ -649,15 +679,15 @@ const Talk = (() => {
   const RP = [
     {
       title: "Interactive AI Partner",
-      desc: "Đóng vai Nam hoặc Mark. AI đóng vai nhân vật còn lại và kiểm tra bạn có chuyển từ dạng yếu /həv/ (đầu câu hỏi) sang dạng mạnh /hæv/ (cuối câu trả lời) hay không.",
+      desc: "Đóng vai Nam hoặc Mark. AI đóng vai nhân vật còn lại và kiểm tra bạn có chuyển từ dạng yếu (/də/, /həv/, /ʃəd/) ở đầu câu hỏi sang dạng mạnh ở cuối câu trả lời hay không.",
       names: { A: "Mark", B: "Nam" },
       roleLbl: { B: "Tôi là Nam (trả lời)", A: "Tôi là Mark (hỏi)" },
       gA: "m",
       gB: "m",
       pairs: [
-        ["Have you started working out again?", "Yes, I have."],
-        ["Was it your grandfather who taught you?", "Yes, it was."],
-        ["Can you swim?", "Yes, I can."],
+        ["Do you go to bed early every night?", "Yes, I do."],
+        ["Have you cut down on fast food lately?", "Yes, I have."],
+        ["Should we drink more water every day?", "Yes, we should."],
       ],
     },
     {
@@ -740,10 +770,10 @@ const Talk = (() => {
     return m[f] || null;
   }
   const SIT1 = [
-    "Hỏi bạn của bạn xem bạn ấy có biết bơi không (dùng Can…?).",
-    "Rủ bạn cùng đi tập thể dục ngay bây giờ (dùng Could we…?).",
-    "Hỏi bạn có ăn rau mỗi ngày không (dùng Do you…?).",
-    "Hỏi về ông của bạn có tập thể dục buổi sáng không (dùng Does he…?).",
+    "Hỏi bạn của bạn xem bạn ấy có thể chạy bộ 30 phút mỗi ngày không (dùng Can you…?).",
+    "Rủ bạn cùng nấu một bữa ăn lành mạnh vào cuối tuần này (dùng Could we…?).",
+    "Hỏi bạn có thường uống đủ nước hoặc ăn trái cây tươi mỗi ngày không (dùng Do you…?).",
+    "Hỏi xem bạn nữ/em gái của bạn có hay thức khuya dùng điện thoại không (dùng Does she…?).",
   ];
   async function a1After(text) {
     const r = auxReply(text);
@@ -797,259 +827,12 @@ const Talk = (() => {
   }
 
   // ---------- Unit 4 ----------
-  const STRIKE = [
-    ["hist", "o", "ry", "history"],
-    ["diff", "e", "rent", "different"],
-    ["t", "o", "night", "tonight"],
-    ["c", "o", "rrect", "correct"],
-    ["p", "o", "lice", "police"],
-    ["diction", "a", "ry", "dictionary"],
+  const FREE4_SENTS = [
+    "We are going to the library tonight.",
+    "My family loves reading history books.",
+    "I need a different dictionary for English class.",
+    "The police helped us find the correct address.",
   ];
-  const CTX4 = [
-    "Let's find the correct answer!",
-    "We also provide mobile library services in rural areas.",
-    "My family will move to a different country.",
-    "Please bring your dictionary to the history class.",
-  ];
-  const SYLW = [
-    "dictionary",
-    "history",
-    "different",
-    "library",
-    "family",
-    "correct",
-    "tonight",
-    "police",
-  ];
-  const SPEEDQ = [
-    "What history book do you read?",
-    "Is your school different from mine?",
-    "Do you use a dictionary every day?",
-    "Does your school have a library?",
-    "Do you like your family history?",
-  ];
-  function hl4(t) {
-    return esc(t)
-      .split(" ")
-      .map((w) => (Feat.ELI[Feat.nrm(w)] ? `<span class="w hl">${w}</span>` : w))
-      .join(" ");
-  }
-  function t4Html() {
-    if (tab === "strike")
-      return (
-        `<p class="hint">Chạm (hoặc vuốt qua) chữ cái trong ngoặc để “gạch ngang” chữ bị nuốt. Bấm 🔊 để nghe phiên bản <b>Careful</b> rồi <b>Fast</b>: chữ cái sẽ mờ đi khi được lướt qua.</p>` +
-        STRIKE.map((r) => {
-          const info = Feat.ELI[r[3]];
-          return `<div class="skrow" data-w="${r[3]}"><span class="skw">${r[0]}<button class="sk" data-a="sk">(${r[1]})</button>${r[2]}</span><button class="ib" data-a="skplay" aria-label="Nghe">🔊</button><span class="ipa">${info.ipaE}</span></div>`;
-        }).join("")
-      );
-    if (tab === "ctx")
-      return (
-        `<p class="hint">Đọc từng câu. AI sẽ bôi sáng riêng từ mục tiêu (correct, library, different, dictionary, history) và nhận xét việc nuốt âm.</p>` +
-        CTX4.map(
-          (t, i) =>
-            `<div class="pit" data-t="${esc(t)}"><b class="nm">${i + 1}.</b><button class="ib" data-a="replay" data-t="${esc(t)}" data-g="f">🔊</button><div class="ct">${hl4(t)}</div><button class="ib" data-a="ctxread" data-t="${esc(t)}">🎤</button></div>`,
-        ).join("")
-      );
-    if (tab === "syl")
-      return (
-        `<p class="hint">Chọn một từ, đọc một mình từ đó. AI ước lượng số âm tiết bạn phát ra và cho biết bạn đã nuốt âm chưa.</p><div class="tkrow wrap">${SYLW.map((w) => `<button class="pillb" data-a="selw" data-w="${w}" aria-pressed="${S.w === w}">${w}</button>`).join("")}</div>` +
-        sylCard()
-      );
-    if (tab === "cmp")
-      return (
-        `<p class="hint">Thu hai lần cùng một từ: <b>Careful</b> (chậm, rõ từng âm tiết) và <b>Fast</b> (nói tự nhiên, nuốt âm). AI so sánh độ dài sóng âm.</p><div class="tkrow wrap">${SYLW.slice(
-          0,
-          5,
-        )
-          .map(
-            (w) =>
-              `<button class="pillb" data-a="selw" data-w="${w}" aria-pressed="${S.w === w}">${w}</button>`,
-          )
-          .join("")}</div>` + cmpCard()
-      );
-    if (tab === "speed")
-      return `<p class="hint">Speed Challenge: AI hỏi nhanh, bạn trả lời <b>trong 5 giây</b>. Nói nhanh sẽ tự nhiên nuốt âm (history → hist-ry).</p><div class="tkcard"><div id="spq" class="spq">${S.sq != null ? hl4(SPEEDQ[S.sq]) : "Bấm “Bắt đầu” để nhận câu hỏi."}</div><div id="spt" class="spt"></div><div class="tkrow"><button class="go" data-a="spstart">⚡ Bắt đầu thử thách</button><span class="mm">Thắng: <b id="spwin">${store.talk.speed || 0}</b></span></div></div>`;
-    return "";
-  }
-  function sylCard() {
-    const w = S.w || "dictionary",
-      i = Feat.ELI[w];
-    return `<div class="tkcard"><div class="skw big">${i.sp.replace(/\((\w+)\)/, '<span class="sk static">($1)</span>')}</div><p class="hint">Đủ âm: ${i.full} âm tiết ${i.ipaF}<br>Nuốt âm: <b>${i.eli} âm tiết ${i.ipaE}</b></p><div class="tkrow"><button class="sec" data-a="replay" data-t="${w}" data-g="f">🔊 Nghe</button><button class="go" data-a="sylread">🎤 Đọc từ này</button></div><div id="sylres"></div></div>`;
-  }
-  function cmpCard() {
-    const w = S.w || "history",
-      i = Feat.ELI[w],
-      c = S.cmp && S.cmp.w === w ? S.cmp : {};
-    const box = (k, lbl) =>
-      `<div class="cmpb"><b>${lbl}</b>${c[k] ? Feat.waveSVG(c[k]) + `<div class="mm">${c[k].dur.toFixed(2)} giây · ~${c[k].nuclei} âm tiết</div>` : '<div class="mm">Chưa thu</div>'}<button class="sec" data-a="cmprec" data-k="${k}">🎤 Thu ${lbl}</button></div>`;
-    let verdict = "";
-    if (c.careful && c.fast) {
-      const r = c.fast.dur / c.careful.dur,
-        d = Math.round((1 - r) * 100);
-      verdict = `<p class="${r <= 0.85 ? "okt" : "hint"}">${r <= 0.85 ? `✅ Bản Fast ngắn hơn <b>${d}%</b>` + (c.fast.nuclei < c.careful.nuclei ? ` và ít âm tiết hơn (${c.fast.nuclei} so với ${c.careful.nuclei}) – bạn đã nuốt âm!` : " – bạn đã nói nhanh hơn rõ rệt.") : `⚠️ Bản Fast chỉ ngắn hơn ${Math.max(0, d)}%. Hãy lướt nhanh hơn: ${i.ipaE}.`}</p>`;
-    }
-    return `<div class="tkcard"><div class="tkrow"><b>${w}</b><span class="ipa">${i.ipaF} → ${i.ipaE}</span></div><div class="tkrow"><button class="sec" data-a="cmpplay" data-k="careful">🐢 Nghe Careful</button><button class="sec" data-a="cmpplay" data-k="fast">⚡ Nghe Fast</button></div><div class="cmpg">${box("careful", "Careful")}${box("fast", "Fast")}</div>${verdict}</div>`;
-  }
-  async function skPlay(row) {
-    const w = row.dataset.w,
-      sk = row.querySelector(".sk");
-    row.classList.add("playing");
-    await sayT(w, "f", 0.6);
-    sk.classList.add("ghost");
-    await sayT(w, "f", 1.05);
-    sk.classList.add("struck");
-    sk.classList.remove("ghost");
-    row.classList.remove("playing");
-  }
-  async function sylRead(btn) {
-    const w = S.w || "dictionary",
-      i = Feat.ELI[w],
-      cap = await doCapture(btn, { maxMs: 9000, measureAudio: true });
-    if (!cap) return;
-    const B = baseScores(w, cap, true),
-      an = B.an,
-      out = $("sylres");
-    if (!an) {
-      out.innerHTML = `<p class="hint">Máy nghe được “${esc(cap.alts[0])}” nhưng chưa ghi được âm thanh để đếm âm tiết.</p>`;
-      return;
-    }
-    const n = an.elisionNuclei || an.nuclei,
-      ok = n <= i.eli;
-    record(B.sc, [], []);
-    logAct("talk", `${LESSONS[ui].unit} · Đếm âm tiết “${w}”: ~${n}`, ok ? 95 : 60);
-    save();
-    out.innerHTML =
-      `<div class="aih">${ring(B.sc)}<div><b>Ước lượng: ${n} âm tiết</b><div class="mm">Máy nghe được “${esc(cap.alts[0])}”</div></div></div>` +
-      items([
-        ok
-          ? {
-              k: "ok",
-              h: `Rất tốt! Bạn đã nuốt thành công nguyên âm để giảm từ ${i.full} âm tiết xuống ${i.eli} âm tiết (${i.ipaE}).`,
-            }
-          : {
-              k: "bad",
-              h: `Bạn đang đọc gần như đủ ${i.full} âm tiết (${i.ipaF}). Hãy lướt nhanh hơn để nói tự nhiên: ${i.ipaE}.`,
-            },
-        {
-          k: "n",
-          h: "<i>Số âm tiết là ước lượng từ năng lượng giọng nói nên có thể lệch nhẹ.</i>",
-        },
-      ]);
-    if (ok && B.sc >= 80) confetti();
-  }
-  async function cmpRec(btn, k) {
-    const w = S.w || "history",
-      cap = await doCapture(btn, { maxMs: 7000, measureAudio: true, audioOnly: Rec.state.noMeter });
-    if (!cap) return;
-    const an = cap.frames ? Ana.analyze(cap.frames) : null;
-    if (!an) {
-      toast("Chưa ghi được âm thanh để so sánh. Hãy thử lại bằng Chrome/Edge.");
-      return;
-    }
-    if (!S.cmp || S.cmp.w !== w) S.cmp = { w };
-    S.cmp[k] = an;
-    $("tkbody").innerHTML = t4Html();
-    if (S.cmp.careful && S.cmp.fast) {
-      logAct(
-        "talk",
-        `${LESSONS[ui].unit} · So sánh Careful/Fast “${w}”`,
-        Math.round(100 * Math.max(0, 1 - S.cmp.fast.dur / S.cmp.careful.dur)),
-      );
-      save();
-    }
-  }
-  async function speedStart(btn) {
-    if (busy) {
-      Rec.stop();
-      return;
-    }
-    if (S.speedAsking) return;
-    S.speedAsking = true;
-    S.sq = ((S.sq == null ? -1 : S.sq) + 1) % SPEEDQ.length;
-    const q = SPEEDQ[S.sq];
-    $("spq").innerHTML = hl4(q);
-    const tm = $("spt");
-    tm.textContent = "AI đang hỏi…";
-    let iv = null;
-    try {
-      const sp = await sayT(q, "m", 1.15);
-      if (sp === "cancel") {
-        tm.textContent = "";
-        return;
-      }
-      let left = 5;
-      tm.textContent = "⏱ 5";
-      iv = setInterval(() => {
-        left--;
-        tm.textContent = left > 0 ? "⏱ " + left : "Hết giờ!";
-      }, 1000);
-      S.speedAsking = false;
-      const cap = await doCapture(btn, { maxMs: 5000, silenceMs: 1500, measureAudio: true });
-      clearInterval(iv);
-      iv = null;
-      if (!cap) {
-        tm.textContent = "";
-        return;
-      }
-      const text = cap.alts[0],
-        B = baseScores(text, cap, false),
-        an = B.an;
-      userBubble(text, B, false, cap);
-      const out = [];
-      let win = false;
-      if (an) {
-        const inTime = an.T1 <= 5.3;
-        win = inTime;
-        out.push({
-          k: inTime ? "ok" : "bad",
-          h: inTime
-            ? `Bạn trả lời xong sau ${an.T1.toFixed(1)} giây (dưới 5 giây).`
-            : `Bạn trả lời mất ${an.T1.toFixed(1)} giây. Hãy nói gọn và nhanh hơn.`,
-        });
-        out.push({
-          k: an.rate >= 4.2 ? "ok" : "n",
-          h: `Tốc độ ${an.rate.toFixed(1)} âm tiết/giây ${an.rate >= 4.2 ? "– đủ nhanh để tự nhiên nuốt âm." : "– nói nhanh hơn để dễ nuốt âm."}`,
-        });
-        const ans = elisionWords(text);
-        if (ans.length) {
-          const W = Feat.words(text),
-            prof = profileOf(an, W);
-          if (prof) {
-            ans.forEach((t) => {
-              const seg = prof[t.i];
-              const nuc = Ana.wordNuclei ? Ana.wordNuclei(an, seg.t0, seg.t1) : seg.nuc;
-              out.push(elisionLine(t.w, t.info, nuc));
-            });
-          }
-        } else
-          out.push({
-            k: "n",
-            h: "Hãy dùng thêm từ như history, different, dictionary trong câu trả lời để AI chấm nuốt âm.",
-          });
-      } else
-        out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa chấm được thời gian và tốc độ." });
-      if (win) {
-        store.talk.speed = (store.talk.speed || 0) + 1;
-        const w = $("spwin");
-        if (w) w.textContent = store.talk.speed;
-      }
-      const sc = win ? 90 : 60;
-      logAct("talk", `${LESSONS[ui].unit} · Speed Challenge: ${win ? "thắng" : "chưa thắng"}`, sc);
-      record(Math.round((cap.conf || 0.7) * 100), [], []);
-      save();
-      bubble(
-        "ai",
-        `<div class="aih">${ring(sc)}<div><b>${win ? "⚡ Speed Challenge: thành công!" : "Chưa kịp 5 giây, thử câu tiếp nhé"}</b></div></div>` +
-          items(out),
-      );
-      tm.textContent = "";
-      if (win) confetti();
-    } finally {
-      S.speedAsking = false;
-      if (iv) clearInterval(iv);
-    }
-  }
 
   // ---------- Unit 5 ----------
   const SENT5 = [
@@ -1282,15 +1065,9 @@ const Talk = (() => {
       tabs: [["tour", "Tham quan thành phố"]],
     },
     {
-      title: "Nuốt nguyên âm (Elision) trong hội thoại",
-      desc: "Trực quan hóa âm bị nuốt, chấm nuốt âm trong câu, bộ đếm âm tiết, so sánh nói chậm – nhanh và Speed Interview.",
-      tabs: [
-        ["strike", "Gạch âm nuốt"],
-        ["ctx", "Nuốt âm trong câu"],
-        ["syl", "Đếm âm tiết"],
-        ["cmp", "Chậm vs Nhanh"],
-        ["speed", "Speed Interview"],
-      ],
+      title: "Nói tự do với từ nuốt âm (Elision)",
+      desc: "Nhắn hoặc nói một câu tiếng Anh tự nhiên có chứa từ nuốt âm (history, different, dictionary, library, family, correct, tonight, police). AI sẽ chấm phát âm và kiểm tra bạn đã nuốt âm chưa.",
+      tabs: [["free", "Nói tự do"]],
     },
     {
       title: "Trọng âm câu & nhịp điệu: Mini-debate",
@@ -1316,7 +1093,7 @@ const Talk = (() => {
     } else if (ui === 2) {
       b.innerHTML = `<div class="tkcard"><p class="hint">Trả lời hướng dẫn viên bằng tiếng Anh (nhắn rồi đọc, hoặc nói tự do). Gợi ý:</p><div class="tkrow wrap">${["I want to live in a modern area.", "I'd like to look at the map.", "Let's explore the old town first."].map(fillBtn).join("")}</div></div>`;
     } else if (ui === 3) {
-      b.innerHTML = t4Html();
+      b.innerHTML = `<div class="tkcard"><b>Gợi ý câu có từ nuốt âm</b><p class="hint">Chọn gợi ý hoặc tự nhắn/nói câu của bạn ở khung chat bên cạnh.</p><div class="tkrow wrap">${FREE4_SENTS.map(fillBtn).join("")}</div></div>`;
     } else {
       b.innerHTML = t5Html();
     }
@@ -1389,26 +1166,6 @@ const Talk = (() => {
       $("sit").textContent = SIT1[S.sit % SIT1.length];
       return;
     }
-    if (a === "sk") {
-      b.classList.toggle("struck");
-      return;
-    }
-    if (a === "skplay") return skPlay(b.closest(".skrow"));
-    if (a === "ctxread") {
-      const cap = await doCapture(b, { measureAudio: true });
-      if (!cap) return;
-      return handleMessage(b.dataset.t, cap, true);
-    }
-    if (a === "selw") {
-      S.w = b.dataset.w;
-      return renderBody();
-    }
-    if (a === "sylread") return sylRead(b);
-    if (a === "cmpplay") {
-      return sayT(S.w || "history", "f", b.dataset.k === "careful" ? 0.6 : 1.05);
-    }
-    if (a === "cmprec") return cmpRec(b, b.dataset.k);
-    if (a === "spstart") return speedStart(b);
     if (a === "anfill") {
       $("anin").value = b.dataset.t;
       S.an = b.dataset.t;
@@ -1419,31 +1176,11 @@ const Talk = (() => {
     if (a === "dbstart") return dbStart();
     if (a === "dbread") return dbRead(b);
   }
-  // vuốt để gạch chữ
-  let drag = false;
-  function skPointer(e) {
-    if (e.type === "pointerdown") {
-      drag = !!e.target.closest(".sk:not(.static)");
-      return;
-    }
-    if (e.type === "pointerup" || e.type === "pointercancel") {
-      drag = false;
-      return;
-    }
-    if (drag && e.type === "pointermove") {
-      const t = document.elementFromPoint(e.clientX, e.clientY);
-      if (t && t.classList && t.classList.contains("sk") && !t.classList.contains("static"))
-        t.classList.add("struck");
-    }
-  }
   const init = () => {
     const r = document.getElementById("talk");
     if (r && !r.dataset.bound) {
       r.dataset.bound = 1;
       r.addEventListener("click", onClick);
-      ["pointerdown", "pointermove", "pointerup", "pointercancel"].forEach((t) =>
-        r.addEventListener(t, skPointer),
-      );
     }
   };
   init();
@@ -1465,6 +1202,8 @@ const Talk = (() => {
       SIT1,
       sayT,
       debateReply,
+      elisionWords,
+      elisionLine,
     },
   };
 })();

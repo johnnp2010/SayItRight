@@ -7,12 +7,28 @@ const Auth = (() => {
     fbReady = false;
   const enabled = () => !!(cfg && cfg.apiKey && cfg.projectId);
   const CDN = "https://www.gstatic.com/firebasejs/10.12.2/";
-  const load = (src) =>
+  const load = (src, timeoutMs = 8000) =>
     new Promise((res, rej) => {
       const s = document.createElement("script");
+      let settled = false;
+      const tm = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        rej(new Error("timeout " + src));
+      }, timeoutMs);
       s.src = src;
-      s.onload = res;
-      s.onerror = () => rej(new Error("load " + src));
+      s.onload = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(tm);
+        res();
+      };
+      s.onerror = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(tm);
+        rej(new Error("load " + src));
+      };
       document.head.appendChild(s);
     });
   const slug = (s) =>
@@ -75,14 +91,28 @@ const Auth = (() => {
       name === "google"
         ? new firebase.auth.GoogleAuthProvider()
         : new firebase.auth.FacebookAuthProvider();
+    const standalone =
+      !!(
+        window.navigator.standalone ||
+        (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+      );
     try {
       await fbAuth.signInWithPopup(p);
     } catch (e) {
       if (
-        e.code === "auth/popup-blocked" ||
-        e.code === "auth/operation-not-supported-in-this-environment"
+        !standalone &&
+        (e.code === "auth/popup-blocked" ||
+          e.code === "auth/operation-not-supported-in-this-environment")
       ) {
         await fbAuth.signInWithRedirect(p);
+      } else if (
+        standalone &&
+        (e.code === "auth/popup-blocked" ||
+          e.code === "auth/operation-not-supported-in-this-environment")
+      ) {
+        throw Object.assign(new Error("standalone-auth-blocked"), {
+          code: "standalone-auth-blocked",
+        });
       } else throw e;
     }
   }

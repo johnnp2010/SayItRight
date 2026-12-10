@@ -230,7 +230,7 @@ const Ana = (() => {
         while (j <= last && rm[j] <= thr) j++;
         const duration = fr[Math.min(j, last)].t - fr[i].t,
           at = actT.length ? cnt / actT.length : 0;
-        if (duration >= 0.08) gaps.push({ at, duration });
+        if (duration >= 0.055) gaps.push({ at, duration });
         if (duration >= 0.25) pauseAt.push(at);
         i = j;
       }
@@ -520,6 +520,45 @@ const Ana = (() => {
     });
     return out.length || (sm.some((v) => v > (an.thr || 0.003) * 1.1) ? 1 : 0);
   }
+  // Kiểm tra có khoảng ngắt / sụt năng lượng tại ranh giới nối âm (frac trong [0..1])
+  function linkBreak(an, frac) {
+    if (!an || !an.actR || an.actR.length < 6) return false;
+    if ((an.gaps || []).some((g) => g.duration >= 0.055 && Math.abs(g.at - frac) <= 0.11))
+      return true;
+    const N = an.actR.length,
+      center = Math.round(clamp(frac, 0.05, 0.95) * (N - 1)),
+      win = Math.max(4, Math.round(0.11 * N)),
+      lo = Math.max(0, center - win),
+      hi = Math.min(N - 1, center + win);
+    if (hi - lo < 4) return false;
+    let lIdx = lo,
+      lPeak = -1,
+      rIdx = hi,
+      rPeak = -1;
+    for (let i = lo; i <= center; i++) {
+      if (an.actR[i] > lPeak) {
+        lPeak = an.actR[i];
+        lIdx = i;
+      }
+    }
+    for (let i = center; i <= hi; i++) {
+      if (an.actR[i] > rPeak) {
+        rPeak = an.actR[i];
+        rIdx = i;
+      }
+    }
+    const minPeak = Math.min(lPeak, rPeak);
+    if (minPeak <= 0 || rIdx - lIdx < 2) return false;
+    let valley = 1e9,
+      dipFrames = 0;
+    const dipThr = Math.max((an.thr || 0.003) * 1.15, 0.22 * minPeak);
+    for (let i = lIdx; i <= rIdx; i++) {
+      const v = an.actR[i];
+      if (v < valley) valley = v;
+      if (v <= dipThr) dipFrames++;
+    }
+    return valley < 0.16 * minPeak || dipFrames >= 2;
+  }
   const levelOf = (s) => (s >= 0.88 ? 5 : s >= 0.72 ? 4 : s >= 0.52 ? 3 : s >= 0.32 ? 2 : 1);
   return {
     rms,
@@ -528,6 +567,7 @@ const Ana = (() => {
     compare,
     profile,
     wordNuclei,
+    linkBreak,
     intonation,
     wordStress,
     sentStress,

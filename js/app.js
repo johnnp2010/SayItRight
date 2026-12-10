@@ -1,5 +1,5 @@
 // SayItRight – ứng dụng chính: luyện nói, bài học lớp 11 + shadowing, tiến độ, đăng nhập
-const APP_VERSION = "v63 · 10/12/2026";
+const APP_VERSION = "v69 · 10/12/2026";
 const $ = (id) => document.getElementById(id);
 const z2 = (n) => String(n).padStart(2, "0");
 const key = (d) => d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate());
@@ -407,12 +407,18 @@ $("next").onclick = () => {
   }
 };
 const inApp = Listen.inAppBrowser && Listen.inAppBrowser();
+const iosStandalone =
+  Listen.isIOS && Listen.isIOS() && Listen.isStandalone && Listen.isStandalone();
 if (!SR || !window.isSecureContext) {
   $("warn").textContent = Listen.message(!window.isSecureContext ? "insecure" : "unsupported");
   $("warn").style.display = "block";
 } else if (inApp) {
   $("warn").textContent =
     `Bạn đang mở trong trình duyệt của ${inApp} nên micro hoặc đăng nhập Google/Facebook có thể không ổn định. Hãy bấm dấu ⋯ (hoặc Chia sẻ) chọn “Mở bằng Chrome / Safari”.`;
+  $("warn").style.display = "block";
+} else if (iosStandalone) {
+  $("warn").textContent =
+    "Mẹo trên iPhone: nếu chế độ app cài ngoài Màn hình chính bị chặn micro khi chấm phát âm, hãy mở link web trực tiếp bằng trình duyệt Safari.";
   $("warn").style.display = "block";
 }
 $("mic").onclick = async () => {
@@ -1392,8 +1398,10 @@ function showAuthError(e, p) {
       : c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request"
         ? "Bạn đã đóng cửa sổ đăng nhập."
         : c === "auth/unauthorized-domain"
-          ? "Tên miền Netlify này chưa được thêm vào Authorized domains của Firebase."
-          : c === "auth/network-request-failed"
+          ? `Tên miền ${window.location.hostname} chưa được thêm vào Firebase Console → Authentication → Settings → Authorized domains. Hãy thêm tên miền này vào Firebase hoặc dùng tài khoản trong máy.`
+          : c === "standalone-auth-blocked"
+            ? "Chế độ app cài ngoài màn hình chính trên điện thoại đang chặn cửa sổ đăng nhập Google/Facebook. Hãy đăng nhập trực tiếp trên trình duyệt Chrome/Safari hoặc dùng tài khoản trong máy bên dưới."
+            : c === "auth/network-request-failed"
             ? "Không kết nối được máy chủ đăng nhập. Hãy kiểm tra Internet rồi thử lại."
             : inAppName
               ? `Google/Facebook chặn đăng nhập bên trong ${inAppName}. Hãy mở website bằng trình duyệt Chrome hoặc Safari, hoặc dùng tài khoản trong máy.`
@@ -1555,8 +1563,19 @@ loadUnit(0);
 stats();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !busy && !Listen.active() && !Rec.active()) {
+        window.location.reload();
+      }
+    });
     navigator.serviceWorker
-      .register("sw.js")
+      .register("sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") reg.update().catch(() => {});
+        });
+      })
       .catch((e) => console.error("Không đăng ký được service worker:", e));
   });
 }

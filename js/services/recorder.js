@@ -6,6 +6,11 @@ const Listen = (() => {
   const isIOS = () =>
     /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = () =>
+    !!(
+      window.navigator.standalone ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+    );
   const mobileUA = () => /Android/i.test(navigator.userAgent || "") || isIOS();
   function inAppBrowser() {
     const ua = navigator.userAgent || "";
@@ -31,8 +36,12 @@ const Listen = (() => {
         return "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Google Chrome mới nhất trên Android.";
       return "Trình duyệt này chưa hỗ trợ nhận diện giọng nói. Hãy thử Chrome hoặc Edge mới nhất.";
     }
-    if (code === "not-allowed" || code === "service-not-allowed")
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      if (isIOS() && isStandalone()) {
+        return "iPhone thường chặn nhận diện giọng nói khi chạy ở chế độ app cài ngoài Màn hình chính. Hãy mở link trực tiếp bằng trình duyệt Safari để nói và chấm điểm ổn định.";
+      }
       return "Micro đang bị từ chối quyền. Hãy bật quyền Micro cho website trong cài đặt trình duyệt rồi tải lại trang.";
+    }
     if (code === "network")
       return "Dịch vụ nhận diện giọng nói không kết nối được. Hãy kiểm tra Internet, tắt VPN/chặn mạng nếu có, rồi thử lại.";
     if (code === "audio-capture")
@@ -83,6 +92,7 @@ const Listen = (() => {
         lastAct = Date.now(),
         t0 = Date.now(),
         started = false,
+        soundHeard = false,
         done = false,
         stopReq = false,
         stoppedByUser = false,
@@ -156,10 +166,12 @@ const Listen = (() => {
       };
       r.onsoundstart = () => {
         lastAct = Date.now();
+        soundHeard = true;
         if (o.onSound) o.onSound();
       };
       r.onspeechstart = () => {
         lastAct = Date.now();
+        soundHeard = true;
       };
       r.onresult = (e) => {
         lastAct = Date.now();
@@ -195,7 +207,9 @@ const Listen = (() => {
         if (o.onInterim) o.onInterim(previewText);
       };
       r.onerror = (e) => {
-        if (e.error !== "aborted") fatal = e.error;
+        if (e.error === "aborted") return;
+        if (e.error === "no-speech" && (started || carry.length)) return;
+        fatal = e.error;
       };
       r.onend = () => {
         if (done) return;
@@ -229,7 +243,10 @@ const Listen = (() => {
       iv = setInterval(() => {
         const now = Date.now();
         if (now - t0 > maxMs) stop(false);
-        else if (started && now - lastAct > silenceMs) stop(false);
+        else if (!started && !soundHeard && !carry.length && now - t0 > 12000) {
+          if (!fatal) fatal = "no-speech";
+          stop(false);
+        } else if (started && now - lastAct > silenceMs) stop(false);
       }, 150);
       const ctrl = {
         stop: () => stop(true),
@@ -268,6 +285,7 @@ const Listen = (() => {
     supported,
     inAppBrowser,
     isIOS,
+    isStandalone,
     mobileUA,
     message,
   };
@@ -446,7 +464,7 @@ const Rec = (() => {
       const origOnLevel = candidate.onLevel;
       candidate.onLevel = (r) => {
         if (origOnLevel) origOnLevel(r);
-        if (r >= 0.015) {
+        if (r >= 0.009) {
           heardVoice = true;
           lastVoiceAt = performance.now();
         }
@@ -476,7 +494,7 @@ const Rec = (() => {
         frames,
         measureError: null,
         meterPeak,
-        hadAudio: meterPeak >= 0.008,
+        hadAudio: meterPeak >= 0.006,
         elapsed: (performance.now() - t0) / 1000,
         limited: false,
       };
@@ -562,7 +580,7 @@ const Rec = (() => {
         meter.stop();
         meter = null;
         ctrl.meter = null;
-        state.noMeter = true;
+        if (mobile || res.err === "audio-capture") state.noMeter = true;
         await sleep(180);
         if (!ctrl.aborted) {
           if (o.onRetry) o.onRetry(res.err || "empty");
