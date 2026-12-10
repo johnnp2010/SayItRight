@@ -596,7 +596,7 @@ const PronUI = (() => {
       save();
       return;
     }
-    const n = an.nuclei,
+    const n = an.elisionNuclei || an.nuclei,
       ok = n <= i.eli;
     logAct("pron", `${LESSONS[ui].unit} · Đếm âm tiết “${w}”: ~${n}`, ok ? 95 : 60);
     save();

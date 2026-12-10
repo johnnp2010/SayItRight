@@ -87,18 +87,16 @@ const Auth = (() => {
     }
   }
   async function unit5Debate(payload) {
-    if (!fbReady)
-      throw Object.assign(new Error("Firebase chưa sẵn sàng."), { code: "firebase-unavailable" });
-    if (!fbAuth.currentUser)
-      throw Object.assign(new Error("Cần đăng nhập Google hoặc Facebook để dùng Gemini."), {
-        code: "auth-required",
-      });
-    const token = await fbAuth.currentUser.getIdToken();
+    const reqHeaders = { "content-type": "application/json" };
+    if (fbReady && fbAuth && fbAuth.currentUser) {
+      const token = await fbAuth.currentUser.getIdToken();
+      reqHeaders.authorization = "Bearer " + token;
+    }
     let response;
     try {
       response = await fetch("/.netlify/functions/unit5Debate", {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer " + token },
+        headers: reqHeaders,
         body: JSON.stringify(payload),
       });
     } catch (e) {

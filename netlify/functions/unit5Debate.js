@@ -5,7 +5,8 @@ const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
 const CERT_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const MODEL_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const FALLBACK_MODEL = "gemini-2.5-flash-lite";
+const modelUrl = (m) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
 const ALLOWED_TOPICS = new Set([
   "I think human activities are destroying our planet!",
   "Climate change is not a serious problem.",
@@ -116,12 +117,14 @@ exports.handler = async (event) => {
     const headers = event.headers || {};
     const authorization = headers.authorization || headers.Authorization || "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
-    const claims = await verifyFirebaseToken(token);
-    if (!claims) {
-      return jsonResponse(401, {
-        code: "unauthenticated",
-        error: "Sign in with Google or Facebook and try again.",
-      });
+    if (token) {
+      const claims = await verifyFirebaseToken(token);
+      if (!claims) {
+        return jsonResponse(401, {
+          code: "unauthenticated",
+          error: "Sign in with Google or Facebook and try again.",
+        });
+      }
     }
 
     const rawBody = event.isBase64Encoded
@@ -157,27 +160,36 @@ exports.handler = async (event) => {
     }));
     contents.push({ role: "user", parts: [{ text: data.message.trim() }] });
 
-    const geminiResponse = await fetch(MODEL_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": process.env.GEMINI_API_KEY,
+    const requestBody = JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: `You are a friendly English conversation partner for a Vietnamese high-school learner in a climate-change mini-debate. The debate topic is: "${data.topic}". Reply in English using simple A2-B1 vocabulary, in 1-3 short sentences. Respond directly to the learner's latest point, keep the discussion on topic, and ask at most one natural follow-up question. Be respectful if you disagree. Do not score pronunciation; the learning app handles that separately.`,
+          },
+        ],
       },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [
-            {
-              text: `You are a friendly English conversation partner for a Vietnamese high-school learner in a climate-change mini-debate. The debate topic is: "${data.topic}". Reply in English using simple A2-B1 vocabulary, in 1-3 short sentences. Respond directly to the learner's latest point, keep the discussion on topic, and ask at most one natural follow-up question. Be respectful if you disagree. Do not score pronunciation; the learning app handles that separately.`,
-            },
-          ],
-        },
-        contents,
-        generationConfig: { temperature: 0.7, maxOutputTokens: 120 },
-      }),
+      contents,
+      generationConfig: { maxOutputTokens: 160 },
     });
 
-    const result = await geminiResponse.json();
+    const callModel = async (model) => {
+      const res = await fetch(modelUrl(model), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": process.env.GEMINI_API_KEY,
+        },
+        signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
+        body: requestBody,
+      });
+      const json = await res.json();
+      return { res, json };
+    };
+
+    let { res: geminiResponse, json: result } = await callModel(GEMINI_MODEL);
+    if (!geminiResponse.ok && GEMINI_MODEL !== FALLBACK_MODEL && (geminiResponse.status === 400 || geminiResponse.status === 404)) {
+      ({ res: geminiResponse, json: result } = await callModel(FALLBACK_MODEL));
+    }
     if (!geminiResponse.ok) {
       console.error(
         "Gemini API error",

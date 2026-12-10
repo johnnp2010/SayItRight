@@ -226,17 +226,24 @@ const Feat = (() => {
     if (expect === "weak") {
       const content = others.filter((p) => p.content),
         ref = content.length ? content : others;
-      const refPeak = Math.max(...ref.map((p) => p.peak)),
-        refRms = Math.max(...ref.map((p) => p.rms));
+      const refPeak = mean(ref.map((p) => p.peak)),
+        refRms = mean(ref.map((p) => p.rms)),
+        next = idx + 1 < prof.length ? prof[idx + 1] : null;
       const peakRatio = refPeak > 0 ? target.peak / refPeak : 1,
         rmsRatio = refRms > 0 ? target.rms / refRms : 1,
+        nextRmsRatio = next && next.rms > 0 ? target.rms / next.rms : 1,
         delta = ez[idx] - mean(ez.filter((_, i) => i !== idx));
       // Nếu trợ động từ đầu câu to/mạnh gần bằng hoặc hơn từ nội dung -> đọc nặng (sai dạng yếu)
-      if (peakRatio >= 0.82 || rmsRatio >= 0.85 || delta >= 0.15) {
+      if (
+        peakRatio >= 0.8 ||
+        rmsRatio >= 0.82 ||
+        delta >= 0.08 ||
+        (nextRmsRatio >= 1.25 && rmsRatio >= 0.72)
+      ) {
         return { z: ez[idx], delta, peakRatio, ok: false, strong: true };
       }
       // Chỉ tính đạt dạng yếu khi trợ động từ nhẹ hơn rõ rệt so với từ nội dung
-      if (peakRatio <= 0.72 && rmsRatio <= 0.78 && delta <= -0.15) {
+      if (peakRatio <= 0.72 && rmsRatio <= 0.76 && delta <= -0.2) {
         return { z: ez[idx], delta, peakRatio, ok: true, strong: false };
       }
       return { z: ez[idx], delta, peakRatio, ok: null, strong: null };
@@ -271,9 +278,9 @@ const Feat = (() => {
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
     );
   function graphSVG(an, prof) {
-    const W = Math.max(640, prof ? prof.length * 64 : 640),
-      L = 12,
-      R = 12,
+    const W = Math.max(640, prof ? prof.length * 76 : 640),
+      L = 16,
+      R = 16,
       top = 10,
       axisY = 170,
       T0 = an.T0,
@@ -286,22 +293,22 @@ const Feat = (() => {
     if (prof) {
       prof.forEach((p) => {
         const fs = p.content ? 14 : 12,
-          estW = p.w.length * (p.content ? 8.4 : 7.0) + 12,
+          estW = p.w.length * (p.content ? 10.5 : 8.8) + 20,
           half = estW / 2,
           rawX = (X(p.t0) + X(p.t1)) / 2,
           cx = clamp(rawX, L + half, W - R - half),
           left = cx - half,
           right = cx + half;
         let row = 0;
-        while (row < rowRight.length && rowRight[row] + 10 > left) row++;
+        while (row < rowRight.length && rowRight[row] + 14 > left) row++;
         rowRight[row] = right;
         labels.push({ p, rawX, cx, row, fs });
       });
     }
     const rowsUsed = Math.max(1, rowRight.length),
-      H = axisY + 12 + rowsUsed * 22 + 8;
+      H = axisY + 14 + rowsUsed * 25 + 6;
 
-    let s = `<div class="gwrap"><div class="gscroll"><svg viewBox="0 0 ${W} ${H}" style="min-width:${W > 640 ? W : 520}px" class="gsvg" role="img" aria-label="Đồ thị nhịp điệu và cao độ">`;
+    let s = `<div class="gwrap"><div class="gscroll"><svg viewBox="0 0 ${W} ${H}" style="min-width:${W > 640 ? W : 560}px" class="gsvg" role="img" aria-label="Đồ thị nhịp điệu và cao độ">`;
     if (prof)
       prof.forEach((p) => {
         const x0 = X(p.t0),
@@ -327,11 +334,14 @@ const Feat = (() => {
     });
     s += `<line x1="${L}" y1="${axisY}" x2="${W - R}" y2="${axisY}" stroke="var(--ink)" opacity="0.5"/>`;
     labels.forEach(({ p, rawX, cx, row, fs }) => {
-      const ty = axisY + 20 + row * 22;
+      const ty = axisY + 22 + row * 25;
       if (row > 0) {
-        s += `<line x1="${rawX.toFixed(1)}" y1="${axisY + 2}" x2="${cx.toFixed(1)}" y2="${ty - 13}" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="2 2"/>`;
+        s += `<line x1="${rawX.toFixed(1)}" y1="${axisY + 2}" x2="${cx.toFixed(1)}" y2="${ty - 14}" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="2 2" opacity="0.45"/>`;
       }
-      s += `<text x="${cx.toFixed(1)}" y="${ty}" text-anchor="middle" font-size="${fs}" font-weight="${p.content ? 700 : 400}" fill="var(--ink)">${esc(p.w)}</text>`;
+    });
+    labels.forEach(({ p, cx, row, fs }) => {
+      const ty = axisY + 22 + row * 25;
+      s += `<text x="${cx.toFixed(1)}" y="${ty}" text-anchor="middle" font-size="${fs}" font-weight="${p.content ? 700 : 400}" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round">${esc(p.w)}</text>`;
     });
     s += `</svg></div><div class="glegend">━ cao độ (đỏ) · ▅ độ lớn (xanh) · ● nhịp (đỉnh âm tiết) · nền xanh = từ nội dung</div></div>`;
     return s;

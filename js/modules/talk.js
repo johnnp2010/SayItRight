@@ -433,6 +433,11 @@ const Talk = (() => {
   }
   function elisionLine(w, info, nuc) {
     const letter = (info.sp.match(/\((\w+)\)/) || [])[1] || "";
+    if (!nuc || nuc <= 0)
+      return {
+        k: "n",
+        h: `Chưa đo rõ số âm tiết của từ “<b>${w}</b>”. Hãy đọc rõ và liền mạch hơn.`,
+      };
     if (nuc <= info.eli)
       return {
         k: "ok",
@@ -455,20 +460,20 @@ const Talk = (() => {
     } else if (!B.an) {
       out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa đếm được âm tiết." });
     } else {
-      const W = Feat.words(text),
-        wts = W.map((w) => {
-          const i = Feat.nrm(w.w);
-          return Feat.ELI[i] ? Feat.ELI[i].eli : w.syl;
-        });
-      const prof = profileOf(B.an, W, wts);
+      const W = Feat.words(text);
+      const prof = profileOf(B.an, W);
       if (prof) {
-        let ok = 0;
+        let ok = 0,
+          measured = 0;
         T.forEach((t) => {
-          const r = elisionLine(t.w, t.info, prof[t.i].nuc);
+          const seg = prof[t.i];
+          const nuc = Ana.wordNuclei ? Ana.wordNuclei(B.an, seg.t0, seg.t1) : seg.nuc;
+          const r = elisionLine(t.w, t.info, nuc);
+          if (nuc > 0) measured++;
           if (r.k === "ok") ok++;
           out.push(r);
         });
-        sub = Math.round((100 * ok) / T.length);
+        sub = measured ? Math.round((100 * ok) / measured) : null;
       }
     }
     if (B.an)
@@ -555,13 +560,19 @@ const Talk = (() => {
     userBubble(text, B, typed, cap, out);
     const A = tag === "Free Talk" ? aFree(text, cap, B, typed, context) : ANALYZE[U](text, cap, B);
     const sc = B.sc != null ? B.sc : cap.conf != null ? Math.round(cap.conf * 100) : null;
-    const overall = A.freeTalk
+    let overall = A.freeTalk
       ? A.sub
       : A.sub != null && sc != null
-        ? Math.round(0.5 * sc + 0.5 * A.sub)
+        ? tag === "Strong/weak forms"
+          ? Math.round(0.25 * sc + 0.75 * A.sub)
+          : Math.round(0.5 * sc + 0.5 * A.sub)
         : A.sub != null
           ? A.sub
           : sc;
+    if (tag === "Strong/weak forms" && overall != null) {
+      if (A.sub == null) overall = Math.min(overall, 68);
+      else if (A.sub < 60) overall = Math.min(overall, 65);
+    }
     if (B.sc != null) {
       const ok = (k) => Feat.nrm(B.target[k]);
       record(
@@ -903,7 +914,7 @@ const Talk = (() => {
       out.innerHTML = `<p class="hint">Máy nghe được “${esc(cap.alts[0])}” nhưng chưa ghi được âm thanh để đếm âm tiết.</p>`;
       return;
     }
-    const n = an.nuclei,
+    const n = an.elisionNuclei || an.nuclei,
       ok = n <= i.eli;
     record(B.sc, [], []);
     logAct("talk", `${LESSONS[ui].unit} · Đếm âm tiết “${w}”: ~${n}`, ok ? 95 : 60);
@@ -1003,15 +1014,14 @@ const Talk = (() => {
         const ans = elisionWords(text);
         if (ans.length) {
           const W = Feat.words(text),
-            prof = profileOf(
-              an,
-              W,
-              W.map((w) => {
-                const i = Feat.nrm(w.w);
-                return Feat.ELI[i] ? Feat.ELI[i].eli : w.syl;
-              }),
-            );
-          if (prof) ans.forEach((t) => out.push(elisionLine(t.w, t.info, prof[t.i].nuc)));
+            prof = profileOf(an, W);
+          if (prof) {
+            ans.forEach((t) => {
+              const seg = prof[t.i];
+              const nuc = Ana.wordNuclei ? Ana.wordNuclei(an, seg.t0, seg.t1) : seg.nuc;
+              out.push(elisionLine(t.w, t.info, nuc));
+            });
+          }
         } else
           out.push({
             k: "n",
@@ -1109,7 +1119,7 @@ const Talk = (() => {
     if (tab === "an")
       return `<p class="hint">Gõ hoặc chọn một câu, nghe mẫu rồi đọc. AI phân loại từ nào được nhấn mạnh (to, cao độ lớn hơn) và từ nào đọc lướt, rồi vẽ đồ thị nhịp điệu và cao độ.</p><div class="tkrow wrap">${SENT5.map((t) => fillBtn(t).replace('data-a="fill"', 'data-a="anfill"')).join("")}</div><input id="anin" class="anin" value="${esc(S.an || SENT5[0])}" maxlength="140"><div class="tkrow"><button class="sec" data-a="anlisten">🔊 Nghe mẫu</button><button class="go" data-a="anread">🎤 Đọc &amp; phân tích</button></div>`;
     if (tab === "debate")
-      return `<p class="hint">Mini-debate: Gemini sẽ đối đáp theo nội dung bạn vừa nói và hỏi tiếp bằng tiếng Anh. Phần chấm phát âm, trọng âm và nhịp điệu vẫn chạy trong app. Cần đăng nhập Google/Facebook để dùng.</p><div class="tkcard"><div class="spq" id="dbq">${S.dq != null ? esc(DEBATE[S.dq]) : "Bấm “Bắt đầu” để AI nêu ý kiến."}</div><div class="tkrow"><button class="sec" data-a="dbstart">${S.dq == null ? "▶ Bắt đầu" : "↻ Ý kiến khác"}</button><button class="go" data-a="dbread">🎤 Phản biện</button></div></div>`;
+      return `<p class="hint">Mini-debate: Gemini sẽ đối đáp theo nội dung bạn vừa nói và hỏi tiếp bằng tiếng Anh. Phần chấm phát âm, trọng âm và nhịp điệu vẫn chạy trong app.</p><div class="tkcard"><div class="spq" id="dbq">${S.dq != null ? esc(DEBATE[S.dq]) : "Bấm “Bắt đầu” để AI nêu ý kiến."}</div><div class="tkrow"><button class="sec" data-a="dbstart">${S.dq == null ? "▶ Bắt đầu" : "↻ Ý kiến khác"}</button><button class="go" data-a="dbread">🎤 Phản biện</button></div></div>`;
     return "";
   }
   async function anRead(btn) {
