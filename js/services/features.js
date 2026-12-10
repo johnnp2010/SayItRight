@@ -183,7 +183,8 @@ const Feat = (() => {
   }
   function stressReport(prof) {
     if (!prof || prof.length < 2) return null;
-    const L = prof.map((p) => p.peak),
+    // Kết hợp cả đỉnh (peak) và năng lượng trung bình (rms) để tránh phụ âm bật hơi (/p/,/t/,/k/) làm sai lệch âm nhấn nguyên âm
+    const L = prof.map((p) => 0.55 * p.peak + 0.45 * p.rms),
       P = prof.map((p) => p.stMax);
     const mL = mean(L),
       sL = sd(L) || 1e-6,
@@ -368,6 +369,183 @@ const Feat = (() => {
       `</svg>`
     );
   }
+  // ---- đánh giá ngữ pháp chi tiết (chạy tại máy, không cần API ngoài) ----
+  function grammarCheck(text) {
+    const raw = (text || "").trim().replace(/\s+/g, " ");
+    if (!raw) return null;
+    const low = raw.toLowerCase().replace(/[’‘]/g, "'");
+    const ws = raw.split(/\s+/).filter(Boolean);
+    const issues = [];
+    const good = [];
+
+    // Phân loại cấu trúc câu
+    const isShortAns = /^(yes|no),?\s+(i|you|we|they|he|she|it)\s+(am|is|are|was|were|do|does|did|can|could|will|would|should|have|has|had|don't|doesn't|didn't|can't|couldn't|won't|wouldn't|shouldn't|haven't|hasn't|isn't|aren't|wasn't|weren't)[.!]?$/i.test(
+      raw,
+    );
+    const isWhQ = /^(what|where|when|why|who|whom|whose|which|how)\b/i.test(raw);
+    const isYesNoQ =
+      /^(do|does|did|can|could|will|would|should|have|has|had|am|is|are|was|were|may|might|don't|doesn't|didn't|can't|won't)\b/i.test(
+        raw,
+      );
+    const hasConnector = /\b(because|although|though|while|whereas|since|however|therefore|so|but|and|if|when|which|that|who)\b/i.test(
+      low,
+    );
+    const typeLabel = isShortAns
+      ? "Câu trả lời ngắn"
+      : isWhQ
+        ? "Câu hỏi Wh-"
+        : isYesNoQ
+          ? "Câu hỏi Yes/No"
+          : hasConnector
+            ? "Câu ghép / có mệnh đề mở rộng"
+            : "Câu đơn";
+
+    // 1. I am agree / he is agree
+    if (/\b(i\s+am|i'm|you\s+are|you're|we\s+are|we're|they\s+are|they're|he\s+is|he's|she\s+is|she's)\s+agree\b/i.test(low)) {
+      issues.push(
+        "<b>Thừa động từ 'to be' trước 'agree':</b> <i>agree</i> là động từ thường → sửa thành <b>I agree / He agrees</b> (không dùng <i>I am agree</i>).",
+      );
+    }
+    // 2. Hòa hợp chủ ngữ – trợ động từ / to be
+    if (/\b(he|she|it)\s+don't\b/i.test(low)) {
+      issues.push(
+        "<b>Hòa hợp chủ ngữ – động từ:</b> Ngôi 3 số ít (<i>he/she/it</i>) dùng <b>doesn't</b> thay vì <i>don't</i>.",
+      );
+    }
+    if (/\b(i|you|we|they)\s+doesn't\b/i.test(low)) {
+      issues.push(
+        "<b>Hòa hợp chủ ngữ – động từ:</b> Với <i>I/you/we/they</i> dùng <b>don't</b> thay vì <i>doesn't</i>.",
+      );
+    }
+    if (/\b(you|we|they)\s+(is|was)\b/i.test(low)) {
+      issues.push(
+        "<b>Chia động từ 'to be':</b> Chủ ngữ <i>you/we/they</i> đi với <b>are / were</b> (không dùng <i>is/was</i>).",
+      );
+    }
+    if (/\bi\s+(is|are)\b/i.test(low)) {
+      issues.push("<b>Chia động từ 'to be':</b> Chủ ngữ <i>I</i> phải đi với <b>am</b> (<i>I am / I'm</i>).");
+    }
+    if (/(?:^|[,.!?]\s*)(he|she|it)\s+have\b/i.test(low)) {
+      issues.push(
+        "<b>Chia động từ 'have':</b> Ngôi 3 số ít (<i>he/she/it</i>) ở hiện tại đơn dùng <b>has</b> thay vì <i>have</i>.",
+      );
+    }
+    // 3. Động từ khuyết thiếu + to V
+    const modTo = low.match(/\b(can|could|should|must|will|would|may|might)\s+to\s+([a-z]+)/i);
+    if (modTo) {
+      issues.push(
+        `<b>Thừa 'to' sau động từ khuyết thiếu:</b> Sau <i>${modTo[1]}</i> dùng động từ nguyên mẫu không 'to' → <b>${modTo[1]} ${modTo[2]}</b>.`,
+      );
+    }
+    // 4. Sau does/did/doesn't/didn't vẫn chia động từ
+    const auxPast = low.match(
+      /\b(did|didn't)\s+(?:you|he|she|it|we|they|i)\s+(went|ate|saw|bought|came|had|did|made|took|got|liked|played|worked|lived|visited|started)\b/i,
+    );
+    if (auxPast) {
+      issues.push(
+        `<b>Chia thừa quá khứ sau '${auxPast[1]}':</b> Sau <i>${auxPast[1]}</i>, động từ chính phải đưa về nguyên mẫu (không dùng <i>${auxPast[2]}</i>).`,
+      );
+    }
+    const doesS = low.match(
+      /\b(does|doesn't)\s+(?:he|she|it|[a-z]+)\s+(goes|likes|lives|plays|works|eats|drinks|wants|needs|has|watches|studies)\b/i,
+    );
+    if (doesS) {
+      issues.push(
+        `<b>Chia thừa -s/-es sau '${doesS[1]}':</b> Sau <i>${doesS[1]}</i>, động từ chính giữ nguyên mẫu (không dùng <i>${doesS[2]}</i>).`,
+      );
+    }
+    // 5. So sánh hơn kép
+    const dblCmp = low.match(/\bmore\s+(better|worse|hotter|faster|bigger|smaller|easier|cheaper|higher|lower|longer|shorter|healthier)\b/i);
+    if (dblCmp) {
+      issues.push(
+        `<b>So sánh hơn kép:</b> Không dùng <i>more ${dblCmp[1]}</i> → chỉ cần dùng <b>${dblCmp[1]}</b>.`,
+      );
+    }
+    // 6. Mạo từ a / an
+    const badA = low.match(/\ba\s+(apple|orange|hour|urban|area|idea|energy|important|interesting|old|umbrella|environment|environmental|exercise|active|answer|address)\b/i);
+    if (badA) {
+      issues.push(
+        `<b>Mạo từ a/an:</b> Trước từ bắt đầu bằng âm nguyên âm (<i>${badA[1]}</i>) cần dùng <b>an ${badA[1]}</b>.`,
+      );
+    }
+    const badAn = low.match(/\ban\s+(book|car|city|house|school|university|user|useful|unit|history|family|library|dictionary|different|healthy|modern|planet|problem)\b/i);
+    if (badAn) {
+      issues.push(
+        `<b>Mạo từ a/an:</b> Trước từ bắt đầu bằng âm phụ âm (<i>${badAn[1]}</i>) cần dùng <b>a ${badAn[1]}</b>.`,
+      );
+    }
+    // 7. very + động từ (lỗi dịch từ tiếng Việt "rất thích")
+    const veryV = low.match(/\bvery\s+(like|love|hate|enjoy|want|need)\b/i);
+    if (veryV) {
+      issues.push(
+        `<b>Cách dùng 'very':</b> Không đặt <i>very</i> trước động từ <i>${veryV[1]}</i> → dùng <b>really ${veryV[1]}</b> hoặc <b>${veryV[1]} … very much</b>.`,
+      );
+    }
+    // 8. want/need/like/try + to V-ing
+    const toIng = low.match(/\b(want|need|like|love|try|plan|decide|hope)\s+to\s+([a-z]+ing)\b/i);
+    if (toIng) {
+      issues.push(
+        `<b>Cấu trúc 'to + V-inf':</b> Sau <i>${toIng[1]} to</i> dùng động từ nguyên mẫu, không thêm <i>-ing</i> (<i>${toIng[2]}</i>).`,
+      );
+    }
+    // 9. Dấu hiệu quá khứ nhưng dùng hiện tại
+    if (
+      /\b(yesterday|last\s+(night|week|month|year)|ago)\b/i.test(low) &&
+      /\b(i|you|we|they|he|she)\s+(go|eat|buy|see|come|is|are)\b/i.test(low)
+    ) {
+      issues.push(
+        "<b>Thì của động từ:</b> Câu có trạng từ quá khứ (<i>yesterday / last… / ago</i>), nhớ chia động từ ở <b>Quá khứ đơn</b> (<i>went, ate, bought, saw, was/were</i>).",
+      );
+    }
+    // 10. There is / There are
+    if (/\bthere\s+is\s+(many|two|three|four|five|several|a\s+lot\s+of\s+[a-z]+s)\b/i.test(low)) {
+      issues.push("<b>Cấu trúc There is/are:</b> Với danh từ số nhiều phía sau, dùng <b>There are</b>.");
+    }
+    if (/\bthere\s+are\s+(a|an)\b/i.test(low)) {
+      issues.push("<b>Cấu trúc There is/are:</b> Với danh từ số ít (<i>a/an</i>) phía sau, dùng <b>There is</b>.");
+    }
+    // 11. Độ dài / cấu trúc câu
+    if (!isShortAns && ws.length < 3) {
+      issues.push(
+        "<b>Độ đầy đủ của câu:</b> Câu còn quá ngắn (" +
+          ws.length +
+          " từ). Hãy nói trọn câu gồm <b>Chủ ngữ + Động từ + Tân ngữ/Chi tiết</b>.",
+      );
+    }
+
+    // Điểm mạnh về cấu trúc
+    if (isShortAns) {
+      good.push("Đúng mẫu <b>câu trả lời ngắn</b> chuẩn tiếng Anh (<i>Yes/No + S + trợ động từ</i>).");
+    } else if (isYesNoQ || isWhQ) {
+      good.push(`Đúng trật tự <b>${typeLabel}</b> với trợ động từ/từ để hỏi đặt ở đầu câu.`);
+    }
+    if (hasConnector && ws.length >= 6) {
+      good.push("Biết dùng <b>từ nối/mệnh đề mở rộng</b> giúp câu tự nhiên và giàu ý hơn.");
+    }
+
+    const score = clamp(100 - issues.length * 18 - (!isShortAns && ws.length < 4 ? 10 : 0), 30, 100);
+    const items = [];
+    if (!issues.length) {
+      items.push({
+        k: "ok",
+        h: `<b>Ngữ pháp (${score}/100 · ${typeLabel}):</b> Không phát hiện lỗi ngữ pháp cơ bản.${good.length ? " " + good.join(" ") : ""}`,
+      });
+      if (!isShortAns && !hasConnector && ws.length < 8) {
+        items.push({
+          k: "n",
+          h: "<b>Gợi ý nâng cao câu:</b> Thử nối thêm lý do hoặc ví dụ bằng <i>because / so / although / every day</i> để câu dài và thuyết phục hơn.",
+        });
+      }
+    } else {
+      items.push({
+        k: "bad",
+        h: `<b>Ngữ pháp (${score}/100 · ${typeLabel}):</b> Phát hiện ${issues.length} điểm cần chỉnh:`,
+      });
+      issues.forEach((h) => items.push({ k: "bad", h }));
+      if (good.length) items.push({ k: "ok", h: good.join(" ") });
+    }
+    return { score, typeLabel, issues, items };
+  }
   return {
     nrm,
     syl,
@@ -383,6 +561,7 @@ const Feat = (() => {
     stressReport,
     weakStrong,
     beatAlign,
+    grammarCheck,
     graphSVG,
     waveSVG,
   };

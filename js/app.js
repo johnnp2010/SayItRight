@@ -1,5 +1,5 @@
 // SayItRight – ứng dụng chính: luyện nói, bài học lớp 11 + shadowing, tiến độ, đăng nhập
-const APP_VERSION = "v73 · 10/12/2026";
+const APP_VERSION = "v74 · 10/12/2026";
 const $ = (id) => document.getElementById(id);
 const z2 = (n) => String(n).padStart(2, "0");
 const key = (d) => d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate());
@@ -428,7 +428,8 @@ $("mic").onclick = async () => {
     return;
   }
   if (!list.length) return;
-  if (Listen.active()) {
+  if (Rec.active() || Listen.active()) {
+    Rec.stop();
     Listen.stop();
     return;
   }
@@ -441,8 +442,9 @@ $("mic").onclick = async () => {
   $("mic").setAttribute("aria-label", "Bấm để dừng nói");
   $("mlabel").textContent = idleHint;
   setMood("ok");
-  const r = await Listen.run({
+  const r = await Rec.capture({
     maxMs: 30000,
+    measureAudio: true,
     onInterim: (tx) => {
       if ($("mic").classList.contains("rec")) {
         $("mlabel").textContent = tx ? `Đang nghe: “${tx.slice(0, 90)}”` : idleHint;
@@ -454,19 +456,21 @@ $("mic").onclick = async () => {
   $("mlabel").textContent = "Bấm vào micro và đọc to câu trên";
   if (r.err === "aborted" || level !== targetLevel || idx !== targetIdx) return;
   if (r.err) {
-    $("result").innerHTML = `<p class="hint">${esc(Listen.message(r.err))}</p>`;
+    const code = r.err === "no-speech" && r.hadAudio === false ? "mic-silent" : r.err;
+    $("result").innerHTML = `<p class="hint">${esc(Listen.message(code))}</p>`;
     return;
   }
   if (!r.alts.length) {
-    $("result").innerHTML = '<p class="hint">Chưa nghe thấy giọng bạn, hãy thử lại nhé.</p>';
+    $("result").innerHTML = `<p class="hint">${esc(r.hadAudio === false ? Listen.message("mic-silent") : "Chưa nghe thấy giọng bạn, hãy thử lại nhé.")}</p>`;
     return;
   }
-  gradePractice(r.alts);
+  gradePractice(r.alts, r.frames);
 };
-function gradePractice(alts) {
+function gradePractice(alts, frames) {
   // So sánh giọng nói của người dùng với câu mục tiêu, tô màu từng từ
-  // (xanh = tốt, vàng = khá, đỏ = sai), rồi lưu điểm và tạo hiệu ứng ăn mừng.
-  const { best, target } = scoreText(list[idx][0], alts);
+  // (xanh = tốt, vàng = khá, đỏ = sai), kèm phân tích âm nhấn (stress) và ngữ pháp.
+  const targetText = list[idx][0];
+  const { best, target } = scoreText(targetText, alts);
   const sp = $("sent").querySelectorAll("span");
   best.res.forEach((s, i) => {
     sp[i].className = norm(target[i]) ? cls(s) : "";
@@ -479,7 +483,7 @@ function gradePractice(alts) {
     target.filter((w, k) => ok(k) && best.res[k] >= 0.85),
   );
   if (sc >= 70) {
-    logAct("practice", `Luyện: “${list[idx][0].slice(0, 40)}”`, sc);
+    logAct("practice", `Luyện: “${targetText.slice(0, 40)}”`, sc);
     save();
   }
   const col = sc >= 90 ? "var(--good)" : sc >= 70 ? "var(--mid)" : "var(--bad)";
@@ -494,8 +498,40 @@ function gradePractice(alts) {
   const bad = target
     .filter((w, k) => ok(k) && best.res[k] < 0.6)
     .map((w) => w.replace(/[^\w']/g, ""));
+
+  // Phân tích âm nhấn trong giọng đọc nếu thu được sóng âm
+  let stressHTML = "";
+  if (frames && frames.length && typeof Ana !== "undefined" && typeof Feat !== "undefined") {
+    const an = Ana.analyze(frames),
+      W = Feat.words(targetText);
+    if (an && W.length >= 2) {
+      const prof = Ana.profile(an, W),
+        sr = prof ? Feat.stressReport(prof) : null;
+      if (prof && sr) {
+        const chips = prof
+          .map(
+            (p, i) =>
+              `<span class="sc ${sr.stressed[i] ? "st" : "wk"}${p.content ? " cw" : ""}">${esc(p.w)}</span>`,
+          )
+          .join(" ");
+        const stNote = sr.monotone
+          ? "⚠️ Giọng đọc hơi đều. Hãy nhấn mạnh hơn vào các từ mang nội dung chính."
+          : `✅ Có độ nhấn âm rõ ràng (độ tương phản ${sr.contrast.toFixed(2)}).`;
+        stressHTML = `<div class="mm" style="margin-top:8px">Âm nhấn micro nghe được (xanh đậm = nhấn mạnh):</div><div class="schips">${chips}</div><p class="hint" style="margin:4px 0">${stNote}</p>`;
+      }
+    }
+  }
+  // Đánh giá ngữ pháp cho câu máy nghe được
+  let gramHTML = "";
+  if (typeof Feat !== "undefined" && Feat.grammarCheck && best.t) {
+    const gr = Feat.grammarCheck(best.t);
+    if (gr && gr.items.length) {
+      const icon = { ok: "✅", bad: "⚠️", n: "ℹ️" };
+      gramHTML = `<ul class="fb" style="margin-top:8px">${gr.items.map((x) => `<li>${icon[x.k] || ""} ${x.h}</li>`).join("")}</ul>`;
+    }
+  }
   $("result").innerHTML =
-    `<div class="res"><div class="ring" style="--p:${sc};--c:${col}"><b>${sc}</b></div><div><strong>${msg[0]}</strong><p>${msg[1]}${bad.length ? " Cần luyện: <b>" + esc(bad.join(", ")) + "</b>." : ""}</p></div></div><p class="hint">Máy nghe được: “${esc(best.t)}”</p>`;
+    `<div class="res"><div class="ring" style="--p:${sc};--c:${col}"><b>${sc}</b></div><div><strong>${msg[0]}</strong><p>${msg[1]}${bad.length ? " Cần luyện: <b>" + esc(bad.join(", ")) + "</b>." : ""}</p></div></div><p class="hint">Máy nghe được: “${esc(best.t)}”</p>${stressHTML}${gramHTML}`;
 }
 
 // ---------- Tab 2: Bài học lớp 11 + shadowing ----------

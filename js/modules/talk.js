@@ -214,7 +214,16 @@ const Talk = (() => {
       );
       sub = r.ok == null ? null : r.ok ? 92 : 55;
     }
-    return { items: out, sub, prof };
+    const sr = Feat.stressReport(prof);
+    const extra = sr
+      ? `<div class="mm" style="margin-top:6px">Âm nhấn micro nghe được (xanh đậm = nhấn mạnh):</div><div class="schips">${prof
+          .map(
+            (p, i) =>
+              `<span class="sc ${sr.stressed[i] ? "st" : "wk"}${p.content ? " cw" : ""}">${esc(p.w)}</span>`,
+          )
+          .join(" ")}</div>`
+      : "";
+    return { items: out, sub, prof, extra };
   }
   function aFree(text, cap, B, typed, context) {
     const W = Feat.words(text),
@@ -644,6 +653,9 @@ const Talk = (() => {
     const B2 = { an, sc: ctx.sc, res: null, target: null, heard: ctx.text };
     const A = ANALYZE[ctx.U](ctx.text, cap, B2);
     const overall = calcOverall(A, ctx.sc, ctx.tag);
+    if (ctx.gramItems && ctx.gramItems.length) {
+      A.items = (A.items || []).concat(ctx.gramItems);
+    }
     bub.innerHTML = renderResultHTML(ctx.text, overall, ctx.typed, ctx.sc, A, false);
     if (overall != null) {
       logAct(
@@ -674,6 +686,20 @@ const Talk = (() => {
     const A = tag === "Free Talk" ? aFree(text, cap, B, typed, context) : ANALYZE[U](text, cap, B);
     const sc = B.sc != null ? B.sc : cap.conf != null ? Math.round(cap.conf * 100) : null;
     const overall = calcOverall(A, sc, tag);
+    // Đánh giá ngữ pháp chi tiết cho câu nói tự do / câu tự nhắn / đối thoại (không chèn vào ô bảng 1 từ cố định)
+    let gramItems = [];
+    if (
+      tag !== "Strong/weak forms" &&
+      typeof Feat !== "undefined" &&
+      Feat.grammarCheck
+    ) {
+      const gramText = typed ? text : (cap.alts && cap.alts[0]) || text;
+      const gr = Feat.grammarCheck(gramText);
+      if (gr && gr.items && gr.items.length) {
+        gramItems = gr.items;
+        A.items = (A.items || []).concat(gramItems);
+      }
+    }
     if (B.sc != null) {
       const ok = (k) => Feat.nrm(B.target[k]);
       record(
@@ -700,7 +726,7 @@ const Talk = (() => {
       out,
     );
     if (A.needAudio && bub) {
-      pendingAudio.set(bub, { text, sc, U, tag, context, typed });
+      pendingAudio.set(bub, { text, sc, U, tag, context, typed, gramItems });
     }
     if (overall != null && overall >= 90) confetti();
     return { B, A, overall, sc };

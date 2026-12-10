@@ -585,27 +585,37 @@ const PronUI = (() => {
       return;
     }
     const n = an.elisionNuclei || an.nuclei,
-      ok = n <= i.eli;
-    logAct("pron", `${LESSONS[ui].unit} · Đếm âm tiết “${w}”: ~${n}`, ok ? 95 : 60);
+      tooSlow = an.dur > i.eli * 0.42 + 0.18,
+      unclear = n < 1,
+      ok = !unclear && n <= i.eli && !tooSlow;
+    const showSc = ok ? B.sc : Math.min(B.sc, unclear ? 70 : 60);
+    store.pbest[key] = Math.max(store.pbest[key] || 0, showSc);
+    sc.textContent = showSc;
+    sc.style.color = showSc >= 90 ? "var(--good)" : showSc >= 70 ? "var(--mid)" : "var(--bad)";
+    logAct("pron", `${LESSONS[ui].unit} · Đếm âm tiết “${w}”: ~${n}`, ok ? 95 : unclear ? 70 : 55);
     save();
     out.innerHTML =
-      `<div class="aih">${C().ring(B.sc)}<div><b>Ước lượng: ${n} âm tiết</b><div class="mm">Máy nghe được “${esc(cap.alts[0])}”</div></div></div>` +
+      `<div class="aih">${C().ring(showSc)}<div><b>Ước lượng: ${n} âm tiết (${an.dur.toFixed(2)}s)</b><div class="mm">Máy nghe được “${esc(cap.alts[0])}”</div></div></div>` +
       C().items([
-        ok
+        unclear
           ? {
-              k: "ok",
-              h: `Rất tốt! Bạn đã nuốt thành công nguyên âm để giảm từ ${i.full} âm tiết xuống ${i.eli} âm tiết (${i.ipaE}).`,
+              k: "n",
+              h: `Chưa tách rõ số âm tiết của từ “${esc(w)}”. Hãy đọc to, rõ và gần micro hơn rồi thử lại.`,
             }
-          : {
-              k: "bad",
-              h: `Bạn đang đọc gần như đủ ${i.full} âm tiết (${i.ipaF}). Hãy lướt nhanh hơn để nói tự nhiên: ${i.ipaE}.`,
-            },
-        {
-          k: "n",
-          h: "<i>Số âm tiết là ước lượng từ năng lượng giọng nói nên có thể lệch nhẹ.</i>",
-        },
+          : ok
+            ? {
+                k: "ok",
+                h: `Rất tốt! Bạn đã nuốt thành công nguyên âm để giảm từ ${i.full} âm tiết xuống ${i.eli} âm tiết (${i.ipaE}).`,
+              }
+            : {
+                k: "bad",
+                h:
+                  tooSlow && n <= i.eli
+                    ? `Bạn đọc còn kéo dài (${an.dur.toFixed(2)}s), chưa lướt nhanh nguyên âm. Hãy đọc gọn hơn thành ${i.ipaE}.`
+                    : `Bạn đang đọc đủ ~${n} âm tiết (${i.ipaF}), chưa nuốt âm. Hãy lướt nhanh hơn để giảm còn ${i.eli} âm tiết: ${i.ipaE}.`,
+              },
       ]);
-    if (ok && B.sc >= 80) confetti();
+    if (ok && showSc >= 80) confetti();
   }
   // ----- Unit 4 bài 2: chấm nuốt âm trong câu -----
   async function elisionRead(el, b) {
@@ -627,7 +637,8 @@ const PronUI = (() => {
       B.target.filter((w, k) => okw(k) && B.res[k] < 0.6),
       B.target.filter((w, k) => okw(k) && B.res[k] >= 0.85),
     );
-    const overall = A.sub != null ? Math.round(0.5 * B.sc + 0.5 * A.sub) : B.sc;
+    let overall = A.sub != null ? Math.round(0.5 * B.sc + 0.5 * A.sub) : B.sc;
+    if (A.sub != null && A.sub < 50) overall = Math.min(overall, 65);
     const key = ui + ":" + el.dataset.id;
     store.pbest[key] = Math.max(store.pbest[key] || 0, overall);
     const s = el.querySelector(".psc");
@@ -1019,7 +1030,7 @@ const PronUI = (() => {
       const cap = await C().doCapture(b, { measureAudio: true });
       if (!cap) return;
       if (out) out.innerHTML = "";
-      await C().handleMessage(
+      const res = await C().handleMessage(
         el.dataset.say || el.dataset.text,
         cap,
         true,
@@ -1027,6 +1038,17 @@ const PronUI = (() => {
         0,
         "Strong/weak forms",
       );
+      if (res && res.overall != null) {
+        const key = ui + ":" + el.dataset.id;
+        store.pbest[key] = Math.max(store.pbest[key] || 0, res.overall);
+        const s = el.querySelector(".psc");
+        if (s) {
+          s.textContent = res.overall;
+          s.style.color =
+            res.overall >= 90 ? "var(--good)" : res.overall >= 70 ? "var(--mid)" : "var(--bad)";
+        }
+        save();
+      }
       return;
     }
     if (pbusy || Rec.active() || Listen.active()) {
