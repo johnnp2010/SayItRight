@@ -279,6 +279,7 @@ const Voice = (() => {
         startWatch = null,
         resumeKick = null,
         keepAlive = null;
+      const tStart = Date.now();
       const fin = (r) => {
         if (done) return;
         done = true;
@@ -302,7 +303,15 @@ const Voice = (() => {
         started = true;
         clearTimeout(startWatch);
       };
-      u.onend = () => fin(my === token ? "ok" : "cancel");
+      u.onend = () => {
+        const elapsed = Date.now() - tStart;
+        if (!isFallback && v && (!started || (elapsed < 120 && text.trim().length >= 6))) {
+          if (v.voiceURI) brokenVoices.add(v.voiceURI);
+          fin("retry");
+          return;
+        }
+        fin(my === token ? "ok" : "cancel");
+      };
       u.onerror = (e) => {
         if (e.error === "canceled" || e.error === "interrupted") fin("cancel");
         else if (v && !isFallback && my === token) {
@@ -386,6 +395,10 @@ const Voice = (() => {
       v = pick(g),
       localFallback = pickLocal(g),
       same = pick("m") === pick("f");
+    if (!voices.length) {
+      // Thử đọc với lang="en-US" mặc định và đồng thời nạp danh sách giọng cho lượt sau
+      ready();
+    }
     const pitch = o.pitch || (same ? (g === "m" ? 0.9 : 1.08) : 1),
       rate = o.rate || 0.95;
     const parts = chunks(text);

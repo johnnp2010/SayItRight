@@ -1,4 +1,4 @@
-const CACHE = "sayitright-v71";
+const CACHE = "sayitright-v73";
 
 const SCRIPTS = [
   "config/firebase-config.js",

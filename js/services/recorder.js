@@ -93,6 +93,7 @@ const Listen = (() => {
         t0 = Date.now(),
         started = false,
         soundHeard = false,
+        firedStart = false,
         done = false,
         stopReq = false,
         stoppedByUser = false,
@@ -162,6 +163,12 @@ const Listen = (() => {
           r.stop();
         } catch (e) {
           finish();
+        }
+      };
+      r.onstart = () => {
+        if (!firedStart) {
+          firedStart = true;
+          if (o.onStart) o.onStart();
         }
       };
       r.onsoundstart = () => {
@@ -298,7 +305,7 @@ const Rec = (() => {
     !!(navigator.userAgentData && navigator.userAgentData.mobile) ||
     /Android|iPhone|iPad|iPod/i.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const state = { noMeter: Listen.isIOS() };
+  const state = { noMeter: false };
   let activeCtrl = null;
   class Meter {
     constructor(onLevel) {
@@ -313,7 +320,11 @@ const Rec = (() => {
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { autoGainControl: true },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
         });
       } catch (e) {
         if (e && (e.name === "OverconstrainedError" || e.name === "TypeError")) {
@@ -500,10 +511,11 @@ const Rec = (() => {
       };
     }
 
-    // Trên điện thoại (state.noMeter === true), luôn ưu tiên SpeechRecognition thuần để tránh xung đột phần cứng micro
     const wantMeter = o.measureAudio === false ? false : !state.noMeter;
+    let meterPending = null;
 
-    if (wantMeter) {
+    // Trên máy tính mở Meter trước để không lỡ âm đầu; trên điện thoại mở SpeechRecognition trước rồi mới bật Meter trong onStart để tránh khóa mic
+    if (wantMeter && !mobile) {
       const candidate = new Meter(o.onLevel);
       ctrl.meter = candidate;
       const startTask = candidate
@@ -560,12 +572,39 @@ const Rec = (() => {
       silenceMs: o.silenceMs,
       singleShot: o.singleShot,
       onInterim: o.onInterim,
+      onStart:
+        wantMeter && mobile
+          ? () => {
+              if (ctrl.aborted || ctrl.stopped || meter || meterPending) return;
+              const candidate = new Meter(o.onLevel);
+              ctrl.meter = candidate;
+              meterPending = candidate
+                .start()
+                .then(() => {
+                  if (ctrl.aborted || ctrl.stopped || candidate.stopped) {
+                    candidate.stop();
+                    return;
+                  }
+                  meter = candidate;
+                })
+                .catch((e) => {
+                  measureError = (e && e.name) || "unavailable";
+                  if (
+                    measureError !== "NotAllowedError" &&
+                    measureError !== "PermissionDeniedError"
+                  ) {
+                    state.noMeter = true;
+                  }
+                });
+            }
+          : undefined,
     };
     let res = { alts: [] },
       frames = null;
     ctrl.listening = true;
     try {
       res = await listen(listenOpts);
+      if (meterPending) await Promise.race([meterPending, sleep(250)]);
       if (meter) meterPeak = meter.maxRms;
       const meterHeardOrLocked = meter && (meter.maxRms >= 0.012 || meter.maxRms === 0);
       const shouldRetryWithoutMeter =
@@ -584,7 +623,8 @@ const Rec = (() => {
         await sleep(180);
         if (!ctrl.aborted) {
           if (o.onRetry) o.onRetry(res.err || "empty");
-          res = await listen(listenOpts);
+          const retryOpts = Object.assign({}, listenOpts, { onStart: undefined });
+          res = await listen(retryOpts);
         }
       }
     } finally {
