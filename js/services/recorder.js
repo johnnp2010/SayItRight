@@ -298,7 +298,7 @@ const Rec = (() => {
     !!(navigator.userAgentData && navigator.userAgentData.mobile) ||
     /Android|iPhone|iPad|iPod/i.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const state = { noMeter: mobile };
+  const state = { noMeter: Listen.isIOS() };
   let activeCtrl = null;
   class Meter {
     constructor(onLevel) {

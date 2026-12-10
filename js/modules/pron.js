@@ -1114,6 +1114,7 @@ const PronUI = (() => {
       inpOf(box0).value = b.dataset.t;
       return;
     }
+    if (a === "acretry") return C().retryAcoustic(b);
     if (a === "panlisten") {
       say(inpOf(box0).value, "f");
       return;

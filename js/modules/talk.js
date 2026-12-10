@@ -164,11 +164,11 @@ const Talk = (() => {
       const h =
         cap.measureError === "NotAllowedError"
           ? "Trình duyệt chưa cấp quyền thu âm để đo độ nhấn. Hãy cho phép micro rồi thử lại."
-          : cap.measureError === "NotReadableError"
-            ? "Micro đang bận hoặc thiết bị không cho phân tích âm thanh cùng lúc nhận diện. Hãy đóng ứng dụng khác đang dùng micro rồi thử lại."
-            : "Máy nghe được từ nhưng chưa thu được đặc trưng âm thanh để kiểm tra độ nhấn. Hãy bật quyền micro và thử Chrome/Edge mới nhất.";
+          : cap.limited
+            ? "Điện thoại vừa nhận diện xong chữ nhưng chưa đo được độ nhấn cùng lúc. Bấm nút bên dưới để đọc lại 1 lượt và chấm ngay dạng yếu/mạnh."
+            : "Máy nghe được từ nhưng chưa thu được đặc trưng âm thanh để kiểm tra độ nhấn. Bấm nút bên dưới để đo lại âm thanh.";
       out.push({ k: "n", h });
-      return { items: out, sub };
+      return { items: out, sub, needAudio: cap.measureError !== "NotAllowedError" };
     }
     const prof = profileOf(B.an, W);
     if (!prof) {
@@ -380,14 +380,21 @@ const Talk = (() => {
     if (!B.an) {
       out.push({
         k: "bad",
-        h: "Chưa thu được sóng âm để kiểm chứng nối âm (hãy cấp quyền micro hoặc dùng Chrome/Edge trên máy tính).",
+        h: cap.limited
+          ? "Điện thoại chưa đo được sóng âm cùng lúc nhận diện chữ. Bấm nút bên dưới để đọc lại 1 lượt và chấm nối âm."
+          : "Chưa thu được sóng âm để kiểm chứng nối âm. Bấm nút bên dưới để đo lại âm thanh.",
       });
       if (pairs.length)
         out.push({
           k: "n",
           h: "Các chỗ cần đọc nối âm: <b>" + pairs.map(nm).join(", ") + "</b>.",
         });
-      return { items: out, sub: null, strictCap: 68 };
+      return {
+        items: out,
+        sub: null,
+        strictCap: 68,
+        needAudio: cap.measureError !== "NotAllowedError",
+      };
     }
     const an = B.an,
       tot = W.reduce((s, w) => s + w.syl, 0);
@@ -481,13 +488,20 @@ const Talk = (() => {
     const out = [],
       T = elisionWords(text);
     let sub = null;
+    let needAudio = false;
     if (!T.length) {
       out.push({
         k: "n",
         h: "Câu chưa có từ nuốt âm. Thử dùng: <b>history, different, dictionary, library, family, correct</b>…",
       });
     } else if (!B.an) {
-      out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa đếm được âm tiết." });
+      out.push({
+        k: "n",
+        h: cap.limited
+          ? "Điện thoại chưa đếm được âm tiết cùng lúc nhận diện chữ. Bấm nút bên dưới để đọc lại 1 lượt và chấm nuốt âm."
+          : "Chưa ghi được âm thanh nên chưa đếm được âm tiết.",
+      });
+      needAudio = cap.measureError !== "NotAllowedError";
     } else {
       const W = Feat.words(text);
       const prof = profileOf(B.an, W);
@@ -514,7 +528,7 @@ const Talk = (() => {
       k: "n",
       h: "<i>Số âm tiết được ước lượng từ năng lượng giọng nói nên có thể sai lệch nhẹ.</i>",
     });
-    return { items: out, sub };
+    return { items: out, sub, needAudio };
   }
   function monoMsg(W) {
     const cw = W.filter((w) => w.content),
@@ -535,8 +549,13 @@ const Talk = (() => {
       return { items: out, sub, extra };
     }
     if (!B.an) {
-      out.push({ k: "n", h: "Chưa ghi được âm thanh nên chưa phân tích được trọng âm câu." });
-      return { items: out, sub, extra };
+      out.push({
+        k: "n",
+        h: cap.limited
+          ? "Điện thoại chưa thu được sóng âm cùng lúc nhận diện chữ. Bấm nút bên dưới để đọc lại 1 lượt và vẽ đồ thị trọng âm."
+          : "Chưa ghi được âm thanh nên chưa phân tích được trọng âm câu.",
+      });
+      return { items: out, sub, extra, needAudio: cap.measureError !== "NotAllowedError" };
     }
     const prof = profileOf(B.an, W);
     if (!prof) {
@@ -583,12 +602,8 @@ const Talk = (() => {
         : "Máy nghe được";
     return bubble("me", `<div class="mt">${spans}</div><div class="mm">${meta}</div>`, out);
   }
-  async function handleMessage(text, cap, typed, out, unit, tag, context) {
-    const U = unit != null ? unit : ui;
-    const B = baseScores(text, cap, typed);
-    userBubble(text, B, typed, cap, out);
-    const A = tag === "Free Talk" ? aFree(text, cap, B, typed, context) : ANALYZE[U](text, cap, B);
-    const sc = B.sc != null ? B.sc : cap.conf != null ? Math.round(cap.conf * 100) : null;
+  const pendingAudio = new WeakMap();
+  function calcOverall(A, sc, tag) {
     let overall = A.freeTalk
       ? A.sub
       : A.sub != null && sc != null
@@ -603,6 +618,62 @@ const Talk = (() => {
       else if (A.sub < 60) overall = Math.min(overall, 65);
     }
     if (A.strictCap != null && overall != null) overall = Math.min(overall, A.strictCap);
+    return overall;
+  }
+  function renderResultHTML(text, overall, typed, sc, A, retryBtn) {
+    const head =
+      overall != null
+        ? `<div class="aih">${ring(overall)}<div><b>AI chấm: ${overall}/100</b><div class="mm">${typed ? `đọc đúng chữ ${sc}` : "nói tự do"}${A.sub != null ? ` · tính năng của unit ${A.sub}` : ""}</div></div></div>`
+        : "";
+    const retry = retryBtn
+      ? `<div class="tkrow"><button type="button" class="sec" data-a="acretry">🎤 Đo âm thanh &amp; chấm ngay</button></div>`
+      : "";
+    return head + items(A.items) + retry + (A.extra || "");
+  }
+  async function retryAcoustic(btn) {
+    const bub = btn.closest(".bub");
+    const ctx = bub && pendingAudio.get(bub);
+    if (!ctx) return;
+    const cap = await doCapture(btn, { maxMs: 8000, silenceMs: 1300, audioOnly: true });
+    if (!cap) return;
+    const an = cap.frames ? Ana.analyze(cap.frames) : null;
+    if (!an) {
+      toast("Chưa thu được đủ âm thanh. Hãy nói to và gần micro hơn rồi thử lại nhé.");
+      return;
+    }
+    const B2 = { an, sc: ctx.sc, res: null, target: null, heard: ctx.text };
+    const A = ANALYZE[ctx.U](ctx.text, cap, B2);
+    const overall = calcOverall(A, ctx.sc, ctx.tag);
+    bub.innerHTML = renderResultHTML(ctx.text, overall, ctx.typed, ctx.sc, A, false);
+    if (overall != null) {
+      logAct(
+        ctx.tag ? "pron" : "talk",
+        `${LESSONS[ctx.U].unit} · ${ctx.tag || "Nói tự do"}: “${ctx.text.slice(0, 40)}”`,
+        overall,
+      );
+      const cell = bub.closest("[data-id]");
+      if (cell) {
+        const key = ctx.U + ":" + cell.dataset.id;
+        store.pbest[key] = Math.max(store.pbest[key] || 0, overall);
+        const s = cell.querySelector(".psc");
+        if (s) {
+          s.textContent = overall;
+          s.style.color =
+            overall >= 90 ? "var(--good)" : overall >= 70 ? "var(--mid)" : "var(--bad)";
+        }
+      }
+      save();
+      stats();
+      if (overall >= 90) confetti();
+    }
+  }
+  async function handleMessage(text, cap, typed, out, unit, tag, context) {
+    const U = unit != null ? unit : ui;
+    const B = baseScores(text, cap, typed);
+    userBubble(text, B, typed, cap, out);
+    const A = tag === "Free Talk" ? aFree(text, cap, B, typed, context) : ANALYZE[U](text, cap, B);
+    const sc = B.sc != null ? B.sc : cap.conf != null ? Math.round(cap.conf * 100) : null;
+    const overall = calcOverall(A, sc, tag);
     if (B.sc != null) {
       const ok = (k) => Feat.nrm(B.target[k]);
       record(
@@ -623,11 +694,14 @@ const Talk = (() => {
       save();
       stats();
     }
-    const head =
-      overall != null
-        ? `<div class="aih">${ring(overall)}<div><b>AI chấm: ${overall}/100</b><div class="mm">${typed ? `đọc đúng chữ ${B.sc}` : "nói tự do"}${A.sub != null ? ` · tính năng của unit ${A.sub}` : ""}</div></div></div>`
-        : "";
-    bubble("ai", head + items(A.items) + (A.extra || ""), out);
+    const bub = bubble(
+      "ai",
+      renderResultHTML(text, overall, typed, sc, A, !!A.needAudio),
+      out,
+    );
+    if (A.needAudio && bub) {
+      pendingAudio.set(bub, { text, sc, U, tag, context, typed });
+    }
     if (overall != null && overall >= 90) confetti();
     return { B, A, overall, sc };
   }
@@ -1134,6 +1208,7 @@ const Talk = (() => {
     if (!b) return;
     const a = b.dataset.a;
     if (a === "tab") return setTab(b.dataset.t);
+    if (a === "acretry") return retryAcoustic(b);
     if (a === "replay") return sayT(b.dataset.t, b.dataset.g);
     if (a === "fill") {
       $("tkin").value = b.dataset.t;
@@ -1204,6 +1279,7 @@ const Talk = (() => {
       debateReply,
       elisionWords,
       elisionLine,
+      retryAcoustic,
     },
   };
 })();

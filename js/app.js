@@ -1,5 +1,5 @@
 // SayItRight – ứng dụng chính: luyện nói, bài học lớp 11 + shadowing, tiến độ, đăng nhập
-const APP_VERSION = "v69 · 10/12/2026";
+const APP_VERSION = "v70 · 10/12/2026";
 const $ = (id) => document.getElementById(id);
 const z2 = (n) => String(n).padStart(2, "0");
 const key = (d) => d.getFullYear() + "-" + z2(d.getMonth() + 1) + "-" + z2(d.getDate());
