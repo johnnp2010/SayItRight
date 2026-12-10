@@ -211,14 +211,50 @@ const Feat = (() => {
   }
   function weakStrong(prof, idx, expect) {
     const r = stressReport(prof);
-    if (!r) return null;
+    if (!r || !prof[idx]) return null;
+    const target = prof[idx],
+      others = prof.filter((_, i) => i !== idx);
+    if (!others.length) return null;
+    // Dùng riêng năng lượng (peak + rms) để tránh ngữ điệu lên giọng cuối câu hỏi Yes/No làm sai lệch đánh giá dạng yếu
+    const L = prof.map((p) => p.peak),
+      R = prof.map((p) => p.rms),
+      mL = mean(L),
+      sL = sd(L) || 1e-6,
+      mR = mean(R),
+      sR = sd(R) || 1e-6;
+    const ez = prof.map((p, i) => 0.65 * ((L[i] - mL) / sL) + 0.35 * ((R[i] - mR) / sR));
+    if (expect === "weak") {
+      const content = others.filter((p) => p.content),
+        ref = content.length ? content : others;
+      const refPeak = Math.max(...ref.map((p) => p.peak)),
+        refRms = Math.max(...ref.map((p) => p.rms));
+      const peakRatio = refPeak > 0 ? target.peak / refPeak : 1,
+        rmsRatio = refRms > 0 ? target.rms / refRms : 1,
+        delta = ez[idx] - mean(ez.filter((_, i) => i !== idx));
+      // Nếu trợ động từ đầu câu to/mạnh gần bằng hoặc hơn từ nội dung -> đọc nặng (sai dạng yếu)
+      if (peakRatio >= 0.82 || rmsRatio >= 0.85 || delta >= 0.15) {
+        return { z: ez[idx], delta, peakRatio, ok: false, strong: true };
+      }
+      // Chỉ tính đạt dạng yếu khi trợ động từ nhẹ hơn rõ rệt so với từ nội dung
+      if (peakRatio <= 0.72 && rmsRatio <= 0.78 && delta <= -0.15) {
+        return { z: ez[idx], delta, peakRatio, ok: true, strong: false };
+      }
+      return { z: ez[idx], delta, peakRatio, ok: null, strong: null };
+    }
+    // Dạng mạnh ở cuối câu trả lời ngắn: so sánh với từ đứng ngay trước (chủ ngữ I/you/she/it...) và trung bình câu
+    const prev = idx > 0 ? prof[idx - 1] : null;
+    const prevPeakRatio = prev && prev.peak > 0 ? target.peak / prev.peak : 1,
+      prevRmsRatio = prev && prev.rms > 0 ? target.rms / prev.rms : 1;
     const z = r.z[idx],
-      others = r.z.filter((_, i) => i !== idx),
-      delta = z - mean(others);
-    if (!Number.isFinite(delta) || Math.abs(delta) < 0.25)
-      return { z, delta, ok: null, strong: null };
-    const strong = delta >= 0.25;
-    return { z, delta, ok: expect === "strong" ? strong : !strong, strong };
+      otherZ = r.z.filter((_, i) => i !== idx),
+      delta = z - mean(otherZ);
+    if (prevPeakRatio < 0.92 && prevRmsRatio < 0.92 && delta < 0.1) {
+      return { z, delta, ok: false, strong: false };
+    }
+    if (prevPeakRatio >= 1.12 || prevRmsRatio >= 1.12 || delta >= 0.25) {
+      return { z, delta, ok: true, strong: true };
+    }
+    return { z, delta, ok: null, strong: null };
   }
   function beatAlign(an, prof) {
     const keys = prof.filter((p) => p.content);
@@ -235,18 +271,39 @@ const Feat = (() => {
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
     );
   function graphSVG(an, prof) {
-    const W = 640,
-      H = 230,
-      L = 8,
-      R = 8,
+    const W = Math.max(640, prof ? prof.length * 64 : 640),
+      L = 12,
+      R = 12,
       top = 10,
       axisY = 170,
       T0 = an.T0,
       T1 = an.T1,
       X = (t) => L + ((t - T0) / (T1 - T0)) * (W - L - R);
-    let s = `<svg viewBox="0 0 ${W} ${H}" class="gsvg" role="img" aria-label="Đồ thị nhịp điệu và cao độ">`;
+
+    // Xếp chữ thành nhiều hàng khi câu dài để không bị dính/chồng chữ lên nhau
+    const labels = [];
+    const rowRight = [];
+    if (prof) {
+      prof.forEach((p) => {
+        const fs = p.content ? 14 : 12,
+          estW = p.w.length * (p.content ? 8.4 : 7.0) + 12,
+          half = estW / 2,
+          rawX = (X(p.t0) + X(p.t1)) / 2,
+          cx = clamp(rawX, L + half, W - R - half),
+          left = cx - half,
+          right = cx + half;
+        let row = 0;
+        while (row < rowRight.length && rowRight[row] + 10 > left) row++;
+        rowRight[row] = right;
+        labels.push({ p, rawX, cx, row, fs });
+      });
+    }
+    const rowsUsed = Math.max(1, rowRight.length),
+      H = axisY + 12 + rowsUsed * 22 + 8;
+
+    let s = `<div class="gwrap"><div class="gscroll"><svg viewBox="0 0 ${W} ${H}" style="min-width:${W > 640 ? W : 520}px" class="gsvg" role="img" aria-label="Đồ thị nhịp điệu và cao độ">`;
     if (prof)
-      prof.forEach((p, i) => {
+      prof.forEach((p) => {
         const x0 = X(p.t0),
           x1 = X(p.t1);
         s += `<rect x="${x0.toFixed(1)}" y="${top}" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${axisY - top}" fill="${p.content ? "var(--acc)" : "var(--line)"}" opacity="${p.content ? 0.16 : 0.35}"/>`;
@@ -269,12 +326,14 @@ const Feat = (() => {
       s += `<line x1="${x.toFixed(1)}" y1="${top}" x2="${x.toFixed(1)}" y2="${axisY}" stroke="var(--ink)" stroke-dasharray="3 4" opacity="0.35"/><circle cx="${x.toFixed(1)}" cy="${axisY}" r="4" fill="var(--ink)"/>`;
     });
     s += `<line x1="${L}" y1="${axisY}" x2="${W - R}" y2="${axisY}" stroke="var(--ink)" opacity="0.5"/>`;
-    if (prof)
-      prof.forEach((p) => {
-        const x = (X(p.t0) + X(p.t1)) / 2;
-        s += `<text x="${x.toFixed(1)}" y="${axisY + 20}" text-anchor="middle" font-size="${p.content ? 15 : 12}" font-weight="${p.content ? 700 : 400}" fill="var(--ink)">${esc(p.w)}</text>`;
-      });
-    s += `<text x="${L}" y="${H - 6}" font-size="11" fill="var(--mute)">━ cao độ (đỏ) · ▅ độ lớn (xanh) · ● nhịp (đỉnh âm tiết) · nền xanh = từ nội dung</text></svg>`;
+    labels.forEach(({ p, rawX, cx, row, fs }) => {
+      const ty = axisY + 20 + row * 22;
+      if (row > 0) {
+        s += `<line x1="${rawX.toFixed(1)}" y1="${axisY + 2}" x2="${cx.toFixed(1)}" y2="${ty - 13}" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="2 2"/>`;
+      }
+      s += `<text x="${cx.toFixed(1)}" y="${ty}" text-anchor="middle" font-size="${fs}" font-weight="${p.content ? 700 : 400}" fill="var(--ink)">${esc(p.w)}</text>`;
+    });
+    s += `</svg></div><div class="glegend">━ cao độ (đỏ) · ▅ độ lớn (xanh) · ● nhịp (đỉnh âm tiết) · nền xanh = từ nội dung</div></div>`;
     return s;
   }
   function waveSVG(an) {

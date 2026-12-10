@@ -171,24 +171,31 @@ const Ana = (() => {
     // hạt nhân âm tiết và nPVI
     const e = smooth(rm.slice(first, last + 1), 3),
       mx = Math.max(...e);
-    let cand = [];
-    for (let k = 1; k < e.length - 1; k++)
-      if (e[k] > e[k - 1] && e[k] >= e[k + 1] && e[k] > 0.25 * mx) cand.push(k);
-    const keep = [];
-    cand.forEach((k) => {
-      if (!keep.length) {
-        keep.push(k);
-        return;
-      }
-      const p = keep[keep.length - 1],
-        close = fr[first + k].t - fr[first + p].t < 0.1;
-      let valley = 1e9;
-      for (let q = p; q <= k; q++) valley = Math.min(valley, e[q]);
-      if (close || valley > 0.8 * Math.min(e[p], e[k])) {
-        if (e[k] > e[p]) keep[keep.length - 1] = k;
-      } else keep.push(k);
-    });
+    const pickPeaks = (minRatio, valleyRatio, minGapSec) => {
+      const cands = [];
+      for (let k = 1; k < e.length - 1; k++)
+        if (e[k] > e[k - 1] && e[k] >= e[k + 1] && e[k] > minRatio * mx && e[k] > thr * 1.1)
+          cands.push(k);
+      const out = [];
+      cands.forEach((k) => {
+        if (!out.length) {
+          out.push(k);
+          return;
+        }
+        const p = out[out.length - 1],
+          close = fr[first + k].t - fr[first + p].t < minGapSec;
+        let valley = 1e9;
+        for (let q = p; q <= k; q++) valley = Math.min(valley, e[q]);
+        if (close || valley > valleyRatio * Math.min(e[p], e[k])) {
+          if (e[k] > e[p]) out[out.length - 1] = k;
+        } else out.push(k);
+      });
+      return out;
+    };
+    const keep = pickPeaks(0.25, 0.8, 0.1),
+      keepSensitive = pickPeaks(0.11, 0.88, 0.07);
     const tn = keep.map((k) => fr[first + k].t),
+      tnSensitive = keepSensitive.map((k) => fr[first + k].t),
       iv = [];
     for (let k = 1; k < tn.length; k++) iv.push(tn[k] - tn[k - 1]);
     let nPVI = 0;
@@ -244,7 +251,9 @@ const Ana = (() => {
       endDelta,
       peakFrac,
       nuclei: keep.length,
+      elisionNuclei: keepSensitive.length,
       nucT: tn,
+      nucTSensitive: tnSensitive,
       nPVI,
       rate: keep.length / dur,
       actT,
@@ -472,6 +481,45 @@ const Ana = (() => {
       };
     });
   }
+  // Đếm đỉnh âm tiết cục bộ trong khoảng thời gian [t0, t1] của một từ (nhạy với âm /ə/ nhẹ)
+  function wordNuclei(an, t0, t1) {
+    if (!an || !an.actT || !an.actT.length) return 0;
+    const pad = 0.03,
+      sub = [];
+    for (let i = 0; i < an.actT.length; i++) {
+      if (an.actT[i] >= t0 - pad && an.actT[i] <= t1 + pad) {
+        sub.push({ t: an.actT[i], r: an.actR[i] });
+      }
+    }
+    if (sub.length < 3) return an.nucTSensitive ? an.nucTSensitive.filter((t) => t >= t0 && t <= t1).length : 0;
+    const sm = smooth(
+        sub.map((x) => x.r),
+        3,
+      ),
+      localMax = Math.max(...sm);
+    if (!localMax) return 0;
+    const cands = [];
+    for (let k = 1; k < sm.length - 1; k++) {
+      if (sm[k] > sm[k - 1] && sm[k] >= sm[k + 1] && sm[k] > 0.14 * localMax && sm[k] > (an.thr || 0.003) * 1.1) {
+        cands.push(k);
+      }
+    }
+    const out = [];
+    cands.forEach((k) => {
+      if (!out.length) {
+        out.push(k);
+        return;
+      }
+      const p = out[out.length - 1],
+        close = sub[k].t - sub[p].t < 0.065;
+      let valley = 1e9;
+      for (let q = p; q <= k; q++) valley = Math.min(valley, sm[q]);
+      if (close || valley > 0.86 * Math.min(sm[p], sm[k])) {
+        if (sm[k] > sm[p]) out[out.length - 1] = k;
+      } else out.push(k);
+    });
+    return out.length || (sm.some((v) => v > (an.thr || 0.003) * 1.1) ? 1 : 0);
+  }
   const levelOf = (s) => (s >= 0.88 ? 5 : s >= 0.72 ? 4 : s >= 0.52 ? 3 : s >= 0.32 ? 2 : 1);
   return {
     rms,
@@ -479,6 +527,7 @@ const Ana = (() => {
     analyze,
     compare,
     profile,
+    wordNuclei,
     intonation,
     wordStress,
     sentStress,
