@@ -946,6 +946,14 @@ const Talk = (() => {
     "Climate change is not a serious problem.",
     "Cars and factories cause most of the pollution.",
     "We should stop using fossil fuels now.",
+    "Planting more trees is the best way to fight global warming.",
+    "Plastic bags should be completely banned in supermarkets.",
+    "Students cannot do much to protect the environment.",
+    "Using renewable energy is too expensive for developing countries.",
+    "Riding bicycles or taking buses should replace motorbikes in big cities.",
+    "Burning coal is still necessary for our electricity supply.",
+    "People should eat less meat to reduce greenhouse gases.",
+    "Schools should teach students how to recycle every week.",
   ];
   const DEBATE_TOPICS = [
     {
@@ -981,6 +989,38 @@ const Talk = (() => {
     {
       words: ["fossil", "fuel", "fuels", "coal", "oil", "gas", "renewable", "energy"],
       follow: "How could people reduce their use of fossil fuels in daily life?",
+    },
+    {
+      words: ["tree", "trees", "plant", "planting", "forest", "global", "warming", "carbon"],
+      follow: "Besides planting trees, what else should we do to slow down global warming?",
+    },
+    {
+      words: ["plastic", "bag", "bags", "ban", "banned", "waste", "supermarket", "reusable"],
+      follow: "What can shoppers use instead of plastic bags?",
+    },
+    {
+      words: ["student", "students", "protect", "environment", "recycle", "save", "school", "help"],
+      follow: "What simple actions can high-school students take to help the environment?",
+    },
+    {
+      words: ["renewable", "energy", "solar", "wind", "expensive", "cost", "country", "clean"],
+      follow: "Do you think clean energy will become cheaper in the future?",
+    },
+    {
+      words: ["bicycle", "bike", "bus", "buses", "motorbike", "traffic", "city", "public"],
+      follow: "Why do many people still prefer motorbikes over public transport?",
+    },
+    {
+      words: ["coal", "burn", "burning", "electricity", "power", "pollution", "clean", "health"],
+      follow: "How does burning coal affect people's health?",
+    },
+    {
+      words: ["meat", "eat", "food", "greenhouse", "gas", "gases", "farming", "diet"],
+      follow: "Would you be willing to eat less meat to help the planet?",
+    },
+    {
+      words: ["school", "schools", "teach", "recycle", "recycling", "waste", "habit", "students"],
+      follow: "How can schools make recycling easier for students?",
     },
   ];
   function debateReply(text, dq) {
@@ -1022,7 +1062,11 @@ const Talk = (() => {
       return;
     }
     Rec.abort();
-    S.dq = S.dq == null ? 0 : (S.dq + 1) % DEBATE.length;
+    let next = Math.floor(Math.random() * DEBATE.length);
+    if (DEBATE.length > 1 && next === S.dq) {
+      next = (next + 1 + Math.floor(Math.random() * (DEBATE.length - 1))) % DEBATE.length;
+    }
+    S.dq = next;
     S.history = [{ role: "model", text: DEBATE[S.dq] }];
     $("tkbody").innerHTML = t5Html();
     bubble(
@@ -1031,32 +1075,22 @@ const Talk = (() => {
     );
     await sayT(DEBATE[S.dq], "m");
   }
-  async function dbRead(btn) {
-    if (busy) {
-      Rec.stop();
-      return;
-    }
+  async function dbReply(text, r) {
     if (S.replying) {
       toast("Gemini đang phản hồi, chờ một chút nhé.");
       return;
     }
     if (S.dq == null) {
-      toast("Hãy bấm Bắt đầu để AI nêu ý kiến trước.");
-      return;
+      S.dq = 0;
+      S.history = [{ role: "model", text: DEBATE[0] }];
+      $("tkbody").innerHTML = t5Html();
     }
-    const cap = await doCapture(btn, { measureAudio: true });
-    if (!cap) return;
     S.replying = true;
     let pending = null;
+    let reply = null;
     try {
-      const text = cap.alts[0].trim().replace(/\s+/g, " ");
-      pending = bubble(
-        "ai",
-        '<span class="mm">Đang phân tích câu nói và chờ Gemini phản hồi…</span>',
-      );
-      const r = await handleMessage(text, cap, false);
       const debate = debateReply(text, S.dq);
-      const stressed = r.A.report && !r.A.report.monotone;
+      const stressed = r && r.A && r.A.report && !r.A.report.monotone;
       const good =
         debate.relevant &&
         debate.enough &&
@@ -1066,7 +1100,11 @@ const Talk = (() => {
         store.talk.debate = (store.talk.debate || 0) + 1;
         save();
       }
-      const reply = await Auth.unit5Debate({
+      pending = bubble(
+        "ai",
+        '<span class="mm">Đang chờ Gemini phản hồi…</span>',
+      );
+      reply = await Auth.unit5Debate({
         topic: DEBATE[S.dq],
         history: (S.history || []).slice(-10),
         message: text,
@@ -1074,7 +1112,6 @@ const Talk = (() => {
       S.history = S.history || [];
       S.history.push({ role: "user", text }, { role: "model", text: reply });
       pending.innerHTML = `<b>Gemini:</b> ${esc(reply).replace(/\n/g, "<br>")} <button class="ib" data-a="replay" data-t="${esc(reply)}" data-g="m" aria-label="Nghe">🔊</button>`;
-      await sayT(reply, "m");
     } catch (e) {
       console.error("Không lấy được phản hồi Gemini:", e);
       const code = (e && e.code) || "unknown";
@@ -1099,6 +1136,27 @@ const Talk = (() => {
     } finally {
       S.replying = false;
     }
+    // Cho phép người học bấm nói lượt tiếp theo ngay cả khi Gemini đang đọc to câu trả lời
+    if (reply) sayT(reply, "m");
+  }
+  async function dbRead(btn) {
+    if (busy) {
+      Rec.stop();
+      return;
+    }
+    if (S.replying) {
+      toast("Gemini đang phản hồi, chờ một chút nhé.");
+      return;
+    }
+    if (S.dq == null) {
+      toast("Hãy bấm Bắt đầu để AI nêu ý kiến trước.");
+      return;
+    }
+    const cap = await doCapture(btn, { measureAudio: true });
+    if (!cap) return;
+    const text = cap.alts[0].trim().replace(/\s+/g, " ");
+    const r = await handleMessage(text, cap, false);
+    await dbReply(text, r);
   }
   // đọc to để kiểm chứng trọng âm (bài gạch chân ở phần Pronunciation)
   async function stressRead(elm, marked) {
@@ -1227,6 +1285,7 @@ const Talk = (() => {
     if (ui <= 1 && tab === "rp") return (t) => rpAfter(t);
     if (ui === 0 && tab === "free") return a1After;
     if (ui === 2) return a3After;
+    if (ui === 4 && tab === "debate") return (t, r) => dbReply(t, r);
     return null;
   }
   async function onClick(ev) {

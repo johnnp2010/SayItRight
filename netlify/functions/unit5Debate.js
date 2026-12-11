@@ -12,6 +12,14 @@ const ALLOWED_TOPICS = new Set([
   "Climate change is not a serious problem.",
   "Cars and factories cause most of the pollution.",
   "We should stop using fossil fuels now.",
+  "Planting more trees is the best way to fight global warming.",
+  "Plastic bags should be completely banned in supermarkets.",
+  "Students cannot do much to protect the environment.",
+  "Using renewable energy is too expensive for developing countries.",
+  "Riding bicycles or taking buses should replace motorbikes in big cities.",
+  "Burning coal is still necessary for our electricity supply.",
+  "People should eat less meat to reduce greenhouse gases.",
+  "Schools should teach students how to recycle every week.",
 ]);
 
 let certsCache = null;
